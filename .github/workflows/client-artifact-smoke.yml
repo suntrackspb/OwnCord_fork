@@ -12,13 +12,12 @@
 #     on the signed bundles its build jobs uploaded — the files that ship.
 #     Only that path runs update and rollback, because only it has artifacts
 #     signed with the production updater key.
-#   * The nightly schedule (and workflow_dispatch) builds the four bundles
+#   * The nightly schedule, workflow_dispatch and the fork's build branch build the four bundles
 #     itself, UNSIGNED — no signing secret, no generated key — and smokes
 #     install, boot, connect, media and recovery, so the harness and the
 #     shared staging script do not rot between releases.
 #
-# The schedule only fires from the default branch (main); until this file is
-# carried there it runs only when dispatched.
+# The schedule only fires from the default branch (main).
 #
 # No job here is a required status context, for the reason
 # nightly-docker-smoke.yml's header gives: a scheduled run lands its check on
@@ -30,6 +29,8 @@
 name: Desktop Artifact Smoke
 
 on:
+  push:
+    branches: [feature/macos-build]
   schedule:
     # After upgrade-rehearsal.yml (04:00) so they do not compete for runners.
     - cron: "0 5 * * *"
@@ -94,3 +95,52 @@ jobs:
       release-artifacts: ${{ inputs.release-artifacts == true }}
     permissions:
       contents: read
+
+  android:
+    name: Build Android ARM64 test APK
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/macos-build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: Client
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: Client/.nvmrc
+          package-manager-cache: false
+
+      - name: Set up the Android toolchain
+        working-directory: Client/src-tauri
+        run: |
+          rustup show
+          rustup target add aarch64-linux-android
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+
+      - run: npm ci
+
+      - name: Build the debug APK
+        run: npm exec -- tauri android build --debug --apk --target aarch64 --ci
+
+      - name: Verify and stage the APK
+        run: |
+          shopt -s nullglob
+          apks=(src-tauri/gen/android/app/build/outputs/apk/*/debug/*.apk)
+          test "${#apks[@]}" -eq 1
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          "$tools/zipalign" -c -P 16 4 "${apks[0]}"
+          "$tools/apksigner" verify "${apks[0]}"
+          cp "${apks[0]}" "$RUNNER_TEMP/OwnCord-Android-arm64-debug.apk"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OwnCord-Android-arm64-debug
+          path: ${{ runner.temp }}/OwnCord-Android-arm64-debug.apk
+          if-no-files-found: error
