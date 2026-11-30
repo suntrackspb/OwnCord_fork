@@ -229,14 +229,17 @@ async function boxOf(page: Page, testId: string): Promise<Box> {
   return box;
 }
 
-/** The overlay is shown, under the chat header and above the status bar. */
-async function expectBetweenHeaderAndBar(page: Page, overlay: Locator): Promise<void> {
+/** The overlay stays below the chat header and above the content's lower edge. */
+async function expectWithinContent(
+  page: Page,
+  overlay: Locator,
+  bottomEdge: number,
+): Promise<void> {
   await expect(overlay).toBeVisible();
   const header = await boxOf(page, "chat-header");
-  const bar = await boxOf(page, "deck-status-bar");
   const box = (await overlay.boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(header.y + header.height - 0.5);
-  expect(box.y + box.height).toBeLessThanOrEqual(bar.y + 0.5);
+  expect(box.y + box.height).toBeLessThanOrEqual(bottomEdge + 0.5);
 }
 
 const statusBar = (page: Page) => page.locator("[data-testid='deck-status-bar']");
@@ -259,45 +262,61 @@ async function expectNoSideScroll(page: Page): Promise<void> {
 }
 
 test.describe("Command Deck status bar", () => {
-  test("outside a call the bar is 46 px tall and holds the user bar", async ({ page }) => {
+  test("outside a desktop call the 46 px user bar sits at the bottom of the sidebar", async ({
+    page,
+  }) => {
     await startDeck(page, DESKTOP);
-    await expect(statusBar(page).locator("[data-testid='user-bar']")).toBeVisible();
-    expect((await boxOf(page, "deck-status-bar")).height).toBe(STATUS_MIN);
-    // The status bar is the last thing in the page's column, under the app row.
-    const app = await boxOf(page, "app-layout");
+    const sidebar = page.getByTestId("unified-sidebar");
+    await expect(sidebar.getByTestId("deck-status-bar").getByTestId("user-bar")).toBeVisible();
+    expect(await barContents(page)).toEqual(["user-bar"]);
+    const side = await boxOf(page, "unified-sidebar");
     const bar = await boxOf(page, "deck-status-bar");
-    expect(bar.y).toBeGreaterThanOrEqual(app.y + app.height);
-    expect(bar.y + bar.height).toBeLessThanOrEqual(DESKTOP.height);
+    expect(bar.height).toBe(STATUS_MIN);
+    expect(Math.abs(side.y + side.height - (bar.y + bar.height))).toBeLessThanOrEqual(1);
   });
 
-  for (const size of [DESKTOP, ZOOMED]) {
-    test(`in a call at ${size.width}x${size.height} the bar holds the user bar, then the voice widget`, async ({
-      page,
-    }) => {
-      await startDeck(page, DESKTOP, { voice: true });
-      await enterCall(page, size);
-      await expect(statusBar(page).locator("[data-testid='voice-widget']")).toBeVisible();
-      expect(await barContents(page)).toEqual(["user-bar", "voice-widget"]);
-      await expectNoSideScroll(page);
-      const user = await boxOf(page, "user-bar");
-      const widget = await boxOf(page, "voice-widget");
-      expect(user.x).toBeLessThan(widget.x);
-      expect(user.width).toBeLessThanOrEqual(240);
-      // With the server tabs showing the user bar drops Switch server; at 640 px
-      // the row is folded and the button stays.
-      const switchServer = statusBar(page).locator("[data-testid='disconnect-btn']");
-      if (size === DESKTOP) await expect(switchServer).toBeHidden();
-      else await expect(switchServer).toBeVisible();
-    });
-  }
+  test("in a desktop call the voice widget sits above the user bar in the sidebar", async ({
+    page,
+  }) => {
+    await startDeck(page, DESKTOP, { voice: true });
+    await enterCall(page, DESKTOP);
+    const bar = page.getByTestId("unified-sidebar").getByTestId("deck-status-bar");
+    await expect(bar.getByTestId("voice-widget")).toBeVisible();
+    expect(await barContents(page)).toEqual(["voice-widget", "user-bar"]);
+    await expectNoSideScroll(page);
+    const user = await boxOf(page, "user-bar");
+    const widget = await boxOf(page, "voice-widget");
+    expect(widget.y + widget.height).toBeLessThanOrEqual(user.y + 0.5);
+    expect(widget.x).toBeCloseTo(user.x);
+    await expect(bar.getByTestId("disconnect-btn")).toBeHidden();
+  });
+
+  test("in a narrow call the user bar and voice widget share the bottom row", async ({ page }) => {
+    await startDeck(page, DESKTOP, { voice: true });
+    await enterCall(page, ZOOMED);
+    await expect(statusBar(page).getByTestId("voice-widget")).toBeVisible();
+    expect(await barContents(page)).toEqual(["user-bar", "voice-widget"]);
+    await expectNoSideScroll(page);
+    const user = await boxOf(page, "user-bar");
+    const widget = await boxOf(page, "voice-widget");
+    expect(user.x).toBeLessThan(widget.x);
+    expect(user.width).toBeLessThanOrEqual(240);
+    await expect(statusBar(page).getByTestId("disconnect-btn")).toBeVisible();
+    await expect(
+      statusBar(page).getByRole("button", { name: "Disconnect", exact: true }),
+    ).toBeVisible();
+  });
 
   for (const size of [MIN_WINDOW, ZOOMED]) {
-    test(`the media gallery at ${size.width}x${size.height} stays between the chat header and the status bar`, async ({
+    test(`the media gallery at ${size.width}x${size.height} stays within the chat column`, async ({
       page,
     }) => {
       await startDeck(page, size, { media: true });
       await page.locator("[data-testid='media-btn']").click();
-      await expectBetweenHeaderAndBar(page, page.locator(".media-gallery.side-panel"));
+      const bottom = size === MIN_WINDOW ? await boxOf(page, "chat-area") : undefined;
+      const bottomEdge =
+        bottom === undefined ? (await boxOf(page, "deck-status-bar")).y : bottom.y + bottom.height;
+      await expectWithinContent(page, page.locator(".media-gallery.side-panel"), bottomEdge);
     });
   }
 
@@ -306,7 +325,11 @@ test.describe("Command Deck status bar", () => {
   }) => {
     await startDeck(page, ZOOMED);
     await page.locator("[data-testid='member-list-toggle']").click();
-    await expectBetweenHeaderAndBar(page, page.locator("[data-testid='member-column']"));
+    await expectWithinContent(
+      page,
+      page.getByTestId("member-column"),
+      (await boxOf(page, "deck-status-bar")).y,
+    );
   });
 
   test("listen-only with the stats open at 640x400 and Large Font keeps the composer and user bar in view", async ({
