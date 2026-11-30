@@ -133,14 +133,18 @@ const setTextSize = (page: Page, px: string | null): Promise<void> =>
     else root.setProperty("--font-size", size);
   }, px);
 
-/** The overlay is shown, under the chat header and above the status bar. */
+/** The overlay stays between the header and the bottom of its content column. */
 async function expectBetweenHeaderAndBar(page: Page, overlay: Locator): Promise<void> {
   await expect(overlay).toBeVisible();
   const header = await box(page.getByTestId("chat-header"));
-  const status = await box(page.getByTestId("deck-status-bar"));
+  const bottomBar = page.locator(".deck-status-bar:not(.deck-sidebar-status)");
+  const bottom =
+    (await bottomBar.count()) === 0
+      ? await page.evaluate(() => innerHeight)
+      : (await box(bottomBar)).y;
   const b = await box(overlay);
   expect(b.y).toBeGreaterThanOrEqual(header.y + header.height - 0.5);
-  expect(b.y + b.height).toBeLessThanOrEqual(status.y + 0.5);
+  expect(b.y + b.height).toBeLessThanOrEqual(bottom + 0.5);
 }
 
 const position = (el: Locator): Promise<string> => el.evaluate((n) => getComputedStyle(n).position);

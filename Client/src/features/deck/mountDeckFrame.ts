@@ -47,7 +47,8 @@ function observeBars(
       const property = bars.get(entry.target);
       const size = entry.borderBoxSize[0];
       if (property !== undefined && size !== undefined) {
-        root.style.setProperty(property, `${size.blockSize}px`);
+        const height = entry.target.classList.contains("deck-sidebar-status") ? 0 : size.blockSize;
+        root.style.setProperty(property, `${height}px`);
       }
     }
   });
@@ -130,12 +131,31 @@ export function mountDeckFrame(input: DeckFrameInput): (() => void) | null {
   }
 
   const { root, slots } = input;
+  const sidebar = slots.userBar.parentElement;
   root.prepend(topBar);
-  root.appendChild(statusBar);
   for (const slot of [slots.userBar, slots.voiceWidget]) {
     slot.classList.add("deck-slot");
-    statusBar.appendChild(slot);
   }
+  const placeStatusBar = (): void => {
+    const inSidebar =
+      sidebar !== null &&
+      root.contains(sidebar) &&
+      window.innerWidth > 800 &&
+      window.matchMedia?.("(pointer: fine)").matches === true;
+    const parent = inSidebar ? sidebar : root;
+    if (statusBar.parentElement === parent) return;
+    const focused = root.ownerDocument.activeElement;
+    statusBar.classList.toggle("deck-sidebar-status", inSidebar);
+    root.classList.toggle("deck-sidebar-active", inSidebar);
+    parent.appendChild(statusBar);
+    statusBar.append(
+      ...(inSidebar ? [slots.voiceWidget, slots.userBar] : [slots.userBar, slots.voiceWidget]),
+    );
+    if (inSidebar) root.style.setProperty("--deck-status-measured", "0px");
+    if (focused instanceof HTMLElement && statusBar.contains(focused)) focused.focus();
+  };
+  placeStatusBar();
+  window.addEventListener("resize", placeStatusBar, { signal: owner.signal });
   try {
     observeBars(
       root,
@@ -154,6 +174,7 @@ export function mountDeckFrame(input: DeckFrameInput): (() => void) | null {
     mountServerTabs(input.serverTabs, topBar, owner);
   }
   owner.addCleanup(() => {
+    root.classList.remove("deck-sidebar-active");
     root.style.removeProperty("--deck-top-measured");
     root.style.removeProperty("--deck-status-measured");
   });

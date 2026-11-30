@@ -139,6 +139,7 @@ export const voiceText = defineCatalog("voice", {
   "grid.showMyCamera": "Show my camera",
   "grid.peopleStrip": "People without video",
   "grid.showStrip": "Show participant strip",
+  "grid.hideStrip": "Hide participant strip",
   "grid.popOutCall": "Pop out call",
   "grid.popInCall": "Bring the call back",
   "grid.popoutTitle": "Call — OwnCord",
@@ -337,6 +338,7 @@ export const voiceText = defineCatalog("voice", {
   "music.bar.stop": "Stop",
   "music.bar.stopLabel": "Stop listening to {name}",
   "card.label": "Your stream",
+  "card.settings": "Stream settings",
   "card.changeSource": "Change source",
   "card.sourceNamed": "{kind}: {name}",
   "share.screenNotStarted":

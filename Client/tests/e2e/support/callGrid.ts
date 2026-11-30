@@ -17,9 +17,13 @@ export interface CallGridTile {
 export const CALL_GRID_HOST = "#call-grid-host";
 
 /** Mount the grid; false when the module graph is not served. */
-export async function mountCallGrid(page: Page, tiles: readonly CallGridTile[]): Promise<boolean> {
+export async function mountCallGrid(
+  page: Page,
+  tiles: readonly CallGridTile[],
+  withParticipants = false,
+): Promise<boolean> {
   return page.evaluate(
-    async ({ moduleUrl, tiles }) => {
+    async ({ moduleUrl, tiles, withParticipants }) => {
       let mod;
       try {
         mod = await import(/* @vite-ignore */ moduleUrl);
@@ -71,10 +75,15 @@ export async function mountCallGrid(page: Page, tiles: readonly CallGridTile[]):
           isScreenshare: t.screenshare === true,
         });
       }
+      if (withParticipants) {
+        const content = document.createElement("span");
+        content.textContent = "Listener";
+        grid.setPeople([{ userId: 100, label: "Listener", content }]);
+      }
       (window as unknown as { __callGrid: unknown }).__callGrid = grid;
       return true;
     },
-    { moduleUrl: "/src/features/voice/videoGrid/VideoGrid.ts", tiles },
+    { moduleUrl: "/src/features/voice/videoGrid/VideoGrid.ts", tiles, withParticipants },
   );
 }
 

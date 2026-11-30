@@ -8,7 +8,6 @@
 import { Disposable } from "@lib/disposable";
 import { createElement, appendChildren, setText } from "@lib/dom";
 import { createIcon, swapIcon } from "@lib/icons";
-import type { IconName } from "@lib/icons";
 import type { MountableComponent } from "@lib/text/safeRender";
 import { voiceStore, type VoiceState } from "@stores/voice.store";
 import { channelsStore } from "@stores/channels.store";
@@ -26,8 +25,7 @@ import { loadPref, onPrefChange, savePref } from "@lib/prefs/preferences";
 import { voiceText as t } from "../../i18n/voice";
 import { callStatusText, isConnecting, isPhoneCallHold } from "./voiceStatusText";
 import { shareBlockReason } from "./shareGate";
-import { canPublishScreen } from "@lib/hostOs";
-import { createMusicButton, syncMusicButton, watchMusicSupport } from "./musicControl";
+import { syncMusicButton, watchMusicSupport } from "./musicControl";
 import { createSecuredBadge, type SecuredBadge } from "./securedBadge";
 import type { StreamCard } from "./voiceWidget/streamCard";
 import {
@@ -43,6 +41,11 @@ import { createListeningBar, type ListeningBar } from "./widget/listeningBar";
 import { formatDuration } from "@lib/text/duration";
 import { setCallRow } from "./callRowMark";
 import { moderationText } from "./widget/moderationText";
+import {
+  createVoiceWidgetControls,
+  mountSidebarVoiceLayout,
+  placeStreamCard,
+} from "./voiceWidget/controlsLayout";
 
 export interface VoiceWidgetOptions {
   onDisconnect(): void;
@@ -63,10 +66,10 @@ export function createVoiceWidget(options: VoiceWidgetOptions): MountableCompone
   let securedBadge: SecuredBadge | null = null;
   let controlsRow: HTMLDivElement | null = null;
   let cameraBtn: HTMLButtonElement | null = null;
+  let cameraPicker: HTMLButtonElement | null = null;
   let shareBtn: HTMLButtonElement | null = null;
   /** Share music; stays visible (disabled with its reason) where unsupported. */
   let musicBtn: HTMLButtonElement | null = null;
-  let disconnectBtn: HTMLButtonElement | null = null;
   /** Quick toggle for the Enhanced Noise Suppression pref Settings also sets. */
   let nsBtn: HTMLButtonElement | null = null;
   /** The stream card while you share; loaded on the first share. */
@@ -171,6 +174,7 @@ export function createVoiceWidget(options: VoiceWidgetOptions): MountableCompone
     if (btn === cameraBtn) {
       return localCamera ? t("widget.control.cameraOff") : t("widget.control.cameraOn");
     }
+    if (btn === cameraPicker) return t("call.chooseCamera");
     if (btn === shareBtn) {
       return localScreenshare ? t("widget.control.shareStop") : t("widget.control.shareStart");
     }
@@ -185,7 +189,7 @@ export function createVoiceWidget(options: VoiceWidgetOptions): MountableCompone
     const reason =
       status === "reconnecting" ? t("status.reconnectingShort") : t("status.notConnected");
     controlsRow?.classList.toggle("vw-controls--frozen", frozen);
-    for (const btn of [cameraBtn, shareBtn, listenOnly?.grantBtn ?? null]) {
+    for (const btn of [cameraBtn, cameraPicker, shareBtn, listenOnly?.grantBtn ?? null]) {
       if (btn === null) continue;
       btn.disabled = frozen;
       btn.title = frozen ? reason : liveTitle(btn);
@@ -309,23 +313,8 @@ export function createVoiceWidget(options: VoiceWidgetOptions): MountableCompone
       if (load !== streamCardLoad || root === null || controlsRow === null) return;
       streamCardScope = new Disposable();
       streamCard = createStreamCard(options.onScreenshareToggle, streamCardScope.signal);
-      root.insertBefore(streamCard.el, controlsRow);
+      placeStreamCard(streamCard.el, root, controlsRow);
     });
-  }
-
-  function createControlButton(
-    label: string,
-    icon: IconName,
-    handler: () => void,
-    extraClass?: string,
-  ): HTMLButtonElement {
-    const btn = createElement("button", {
-      class: extraClass ?? "",
-      "aria-label": label,
-    });
-    btn.appendChild(createIcon(icon, 18));
-    btn.addEventListener("click", handler, { signal: disposable.signal });
-    return btn;
   }
 
   function createChannelLink(): HTMLButtonElement {
@@ -374,7 +363,7 @@ export function createVoiceWidget(options: VoiceWidgetOptions): MountableCompone
 
   /** Header, two lines: lifecycle status + elapsed timer, then the channel
    *  name + a small Secured chip + the signal/ping button. */
-  function buildHeader(): HTMLDivElement {
+  function buildHeader() {
     const header = createElement("div", { class: "vw-header" });
     statusLabel = createElement("span", {
       class: "vw-connected",
@@ -397,40 +386,20 @@ export function createVoiceWidget(options: VoiceWidgetOptions): MountableCompone
     const headerSub = createElement("div", { class: "vw-header-sub" });
     appendChildren(headerSub, channelNameEl, securedBadge.el, signalBtn.el, nsBtn);
     appendChildren(header, headerMain, headerSub);
-    return header;
-  }
-
-  function buildControls(): HTMLDivElement {
-    const controls = createElement("div", { class: "vw-controls" });
-    controlsRow = controls;
-    cameraBtn = createControlButton(t("widget.control.camera"), "camera", options.onCameraToggle);
-    shareBtn = createControlButton(
-      t("widget.control.screenshare"),
-      "monitor",
-      options.onScreenshareToggle,
-      "vw-share-btn",
-    );
-    musicBtn = createMusicButton(disposable.signal);
-    disconnectBtn = createControlButton(
-      t("widget.control.disconnect"),
-      "phone",
-      options.onDisconnect,
-      "disconnect",
-    );
-    // A phone can watch a share but not start one.
-    if (!canPublishScreen()) {
-      appendChildren(controls, cameraBtn, musicBtn, disconnectBtn);
-    } else {
-      appendChildren(controls, cameraBtn, shareBtn, musicBtn, disconnectBtn);
-    }
-    return controls;
+    return { header, headerMain, headerSub, timer: timerEl, noise: nsBtn };
   }
 
   function mount(container: Element): void {
     root = createElement("div", { class: "voice-widget", "data-testid": "voice-widget" });
     const header = buildHeader();
-    statsPane = createStatsPane();
-    const controls = buildControls();
+    const stats = createStatsPane();
+    statsPane = stats;
+    const actions = createVoiceWidgetControls(options, disposable.signal);
+    controlsRow = actions.controls;
+    cameraBtn = actions.camera;
+    cameraPicker = actions.picker;
+    shareBtn = actions.share;
+    musicBtn = actions.music;
     listenOnly = createListenOnlyUi(disposable.signal, render);
     listeningBar = createListeningBar(disposable.signal, render);
 
@@ -446,18 +415,23 @@ export function createVoiceWidget(options: VoiceWidgetOptions): MountableCompone
     appendChildren(
       root,
       listeningBar.el,
-      header,
-      statsPane.el,
+      header.header,
+      stats.el,
       modStatusEl,
       listenOnly.grantBtn,
       listenOnly.noticeEl,
-      controls,
+      actions.controls,
     );
 
     render();
     watchMusicSupport(render, disposable.signal);
     unsubs.push(...subscribeVoiceWidget(render));
     container.appendChild(root);
+
+    mountSidebarVoiceLayout(
+      { ...header, widget: root, stats: stats.el, actions, streamCard: () => streamCard?.el },
+      disposable.signal,
+    );
   }
 
   function destroy(): void {
@@ -476,10 +450,10 @@ export function createVoiceWidget(options: VoiceWidgetOptions): MountableCompone
     securedBadge = null;
     controlsRow = null;
     cameraBtn = null;
+    cameraPicker = null;
     nsBtn = null;
     shareBtn = null;
     musicBtn = null;
-    disconnectBtn = null;
     streamCardScope?.destroy();
     streamCardScope = null;
     streamCard = null;

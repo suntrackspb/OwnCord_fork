@@ -59,6 +59,52 @@
 .video-grid--views-above .video-grid__views {
   bottom: 60px;
 }
+/* The padding also wakes the grid's ResizeObserver if the sidebar widget
+   finishes loading after the call view has already opened. */
+html.voice-widget-up .deck-sidebar-active .video-grid--call,
+.video-grid--sidebar-call {
+  padding-bottom: var(--space-2);
+}
+.video-grid--sidebar-call > .video-grid__controls,
+.video-grid--sidebar-call
+  .video-cell:not(:fullscreen, .video-cell--theatre)
+  [data-tile-control="stop-sharing"],
+.video-grid__strip-toggle[hidden] {
+  display: none;
+}
+.video-grid--sidebar-call .video-grid__views {
+  display: contents;
+}
+.video-grid--sidebar-call .video-grid__view-menu {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  z-index: 5;
+}
+.video-grid--sidebar-call .video-grid__strip-toggle {
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.video-grid--sidebar-call .video-grid__strip-toggle--side {
+  top: 50%;
+  right: var(--space-3);
+  bottom: auto;
+  left: auto;
+  transform: translateY(-50%);
+}
+.video-grid__strip-toggle[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.video-grid__strip-toggle--side[aria-expanded="false"] svg:last-child {
+  transform: rotate(-90deg);
+}
+.video-grid__strip-toggle--side[aria-expanded="true"] svg:last-child {
+  transform: rotate(90deg);
+}
+.video-grid:not(:hover) .video-grid__strip-toggle[aria-expanded="false"]:not(:focus-visible) {
+  opacity: 0;
+}
 .video-grid .video-cell[hidden] {
   display: none;
 }

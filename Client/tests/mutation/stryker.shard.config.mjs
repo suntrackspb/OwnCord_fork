@@ -112,6 +112,7 @@ export const shards = {
     "src/features/voice/moveHint.ts",
     "src/features/voice/talkButton.ts",
     "src/features/voice/videoGrid/gridViewMenu.ts",
+    "src/features/voice/voiceWidget/controlsLayout.ts",
     "src/lib/voice/shareFps.ts",
     "src/lib/voice/shareResolutionRecovery.ts",
   ],

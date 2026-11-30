@@ -16,6 +16,40 @@ async function joinVoice(page: Page): Promise<void> {
   await joinVoiceChannelByName(page);
 }
 
+test.describe("Desktop Command Deck sidebar", () => {
+  test.use({ screenLayout: "deck", viewport: { width: 1280, height: 900 } });
+
+  test("call controls stay above the profile in chat and close when leaving", async ({ page }) => {
+    await joinVoice(page);
+    const sidebar = page.getByTestId("unified-sidebar");
+    const widget = sidebar.getByTestId("voice-widget");
+    const profile = sidebar.locator(".user-bar");
+    const disconnect = widget.getByRole("button", { name: "Disconnect" });
+    await expect(
+      widget.locator(".vw-header").getByRole("button", { name: "Disconnect" }),
+    ).toBeVisible();
+    await expect(widget.getByRole("button", { name: "Choose camera" })).toBeVisible();
+
+    await page.evaluate(() =>
+      (
+        window as unknown as { __owncord: { setVoiceStatus(status: string): void } }
+      ).__owncord.setVoiceStatus("connected"),
+    );
+    await widget.getByTestId("vw-channel-link").click();
+    await expect(page.locator(".video-grid--sidebar-call")).toBeVisible();
+    await sidebar.getByRole("treeitem", { name: "random", exact: true }).click();
+    await expect(page.getByTestId("chat-header")).toContainText("random");
+    await expect(page.locator(".video-grid--sidebar-call")).toBeHidden();
+    await expect(disconnect).toBeVisible();
+    await expect(profile).toBeVisible();
+    const before = (await profile.boundingBox())!;
+
+    await disconnect.click();
+    await expect(widget).toBeHidden();
+    expect((await profile.boundingBox())!.y).toBeCloseTo(before.y);
+  });
+});
+
 test.describe("Voice Widget", () => {
   test("is hidden by default when user has no voice state", async ({ page }) => {
     await startFullSession(page);

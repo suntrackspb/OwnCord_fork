@@ -260,6 +260,33 @@ html.layout-deck
   margin: 0;
 }
 
+/* Wide windows keep the status bar under the channel list. */
+html.layout-deck .deck-status-bar.deck-sidebar-status {
+  display: block;
+  padding: 0;
+  background: var(--bg-secondary);
+}
+html.layout-deck .deck-sidebar-status .user-bar {
+  border-top: 1px solid var(--border);
+  padding-inline: var(--deck-gap);
+}
+html.layout-deck .deck-status-bar.deck-sidebar-status .voice-widget.visible {
+  display: block;
+  padding: var(--deck-gap);
+  border-top: 1px solid var(--border);
+  max-height: 45vh;
+}
+html.layout-deck .deck-status-bar.deck-sidebar-status .vw-controls {
+  padding-top: var(--deck-gap);
+}
+html.layout-deck .deck-status-bar.deck-sidebar-status .vw-controls button {
+  flex: 1;
+  min-width: 0;
+}
+html.layout-deck .deck-status-bar.deck-sidebar-status .vw-controls .vw-camera-picker {
+  flex: 0 0 24px;
+}
+
 /* By width, and on a phone: room in the bar. */
 @media (max-width: 800px),
   (pointer: coarse) and (max-width: 899px),

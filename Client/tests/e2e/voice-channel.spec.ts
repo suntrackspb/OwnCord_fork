@@ -10,6 +10,50 @@ import {
   joinVoiceChannelByName,
   expectUserBarToggle,
 } from "./helpers";
+import { CALL_GRID_HOST, mountCallGrid } from "./support/callGrid";
+import { findUnnamedControls, keyboardReachable } from "./support/accessibility";
+
+test.describe("Desktop Command Deck call view", () => {
+  test.use({ screenLayout: "deck", viewport: { width: 1280, height: 500 } });
+
+  test("collapsing participants gives two screen shares more room", async ({ page }) => {
+    await mockTauriFullSessionWithVoice(page);
+    await page.goto("/");
+    await navigateToMainPage(page);
+    await joinVoiceChannelByName(page);
+    await expect(page.locator(".unified-sidebar .voice-widget")).toBeVisible();
+    const mounted = await mountCallGrid(
+      page,
+      [
+        { id: 42, name: "First share", screenshare: true },
+        { id: 43, name: "Second share", screenshare: true },
+      ],
+      true,
+    );
+    test.skip(!mounted, "The synthetic media fixture needs the Vite module graph");
+    const grid = page.locator(CALL_GRID_HOST);
+    const switcher = grid.getByTestId("call-participants-toggle");
+    const strip = grid.locator(".video-people-strip");
+    const tile = grid.locator(".video-cell").first();
+    await expect(grid.locator(".video-grid__controls")).toBeHidden();
+    await expect(strip).toBeVisible();
+    await expect(switcher).toHaveAttribute("aria-expanded", "true");
+    const original = (await tile.boundingBox())!;
+    expect(await findUnnamedControls(grid)).toEqual([]);
+
+    await switcher.click();
+    await expect(strip).toBeHidden();
+    await expect(switcher).toHaveAttribute("aria-expanded", "false");
+    await expect
+      .poll(async () => (await tile.boundingBox())!.width)
+      .toBeGreaterThan(original.width);
+
+    expect(await keyboardReachable(page, switcher)).toBe(true);
+    await expect(switcher).toHaveCSS("opacity", "1");
+    await page.keyboard.press("Enter");
+    await expect(strip).toBeVisible();
+  });
+});
 
 test.describe("Voice Channel Items", () => {
   test.beforeEach(async ({ page }) => {

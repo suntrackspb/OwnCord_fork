@@ -7,6 +7,8 @@
  */
 
 import { createElement, appendChildren, setText } from "@lib/dom";
+import { createIcon } from "@lib/icons";
+import { isImeCommit } from "@lib/text/ime";
 import {
   canChangeScreenshareSource,
   changeScreenshareSource,
@@ -51,6 +53,15 @@ export function createStreamCard(onStop: () => void, signal: AbortSignal): Strea
     "data-testid": "vw-stream-card",
   });
   const name = createElement("div", { class: "vw-stream-name" });
+  const settingsLabel = t("card.settings");
+  const settings = createElement("button", {
+    type: "button",
+    class: "vw-stream-settings",
+    "aria-label": settingsLabel,
+    "aria-expanded": "false",
+    title: settingsLabel,
+  });
+  settings.appendChild(createIcon("chevron-down", 16));
   const actions = createElement("div", {});
   const change = createElement(
     "button",
@@ -65,19 +76,55 @@ export function createStreamCard(onStop: () => void, signal: AbortSignal): Strea
     // i18n-exempt: catalog key assembled from the StreamQuality value
     quality.appendChild(createElement("option", { value: q }, t(`picker.quality.${q}`)));
   }
-  const stop = createElement(
-    "button",
-    { type: "button", class: "vw-stream-stop", "data-testid": "vw-stream-stop" },
-    t("widget.control.shareStop"),
+  const stop = createElement("button", {
+    type: "button",
+    class: "vw-stream-stop",
+    "aria-label": t("widget.control.shareStop"),
+    title: t("widget.control.shareStop"),
+    "data-testid": "vw-stream-stop",
+  });
+  stop.append(
+    createElement("span", {}, t("widget.control.shareStop")),
+    createIcon("monitor-off", 16),
   );
   appendChildren(actions, change, quality, stop);
-  appendChildren(el, name, actions);
+  appendChildren(el, name, settings, actions);
+
+  function setExpanded(open: boolean): void {
+    settings.setAttribute("aria-expanded", String(open));
+    el.classList.toggle("vw-stream-card--expanded", open);
+  }
+  settings.addEventListener(
+    "click",
+    () => {
+      setExpanded(settings.getAttribute("aria-expanded") !== "true");
+    },
+    { signal },
+  );
+  el.addEventListener(
+    "keydown",
+    (event) => {
+      if (
+        event.key !== "Escape" ||
+        isImeCommit(event) ||
+        settings.getAttribute("aria-expanded") !== "true"
+      )
+        return;
+      event.stopPropagation();
+      setExpanded(false);
+      settings.focus();
+    },
+    { signal },
+  );
 
   function update(): void {
-    setText(name, shareSourceName(getLocalScreenshareStream()?.getVideoTracks()[0]));
+    const label = shareSourceName(getLocalScreenshareStream()?.getVideoTracks()[0]);
+    setText(name, label);
+    name.title = label;
     const current = getScreenshareQuality();
     change.hidden = !canChangeScreenshareSource();
     quality.hidden = current === null;
+    settings.hidden = change.hidden && quality.hidden;
     if (current !== null) quality.value = current;
   }
 

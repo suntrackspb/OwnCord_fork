@@ -175,10 +175,21 @@ html.layout-deck .deck-top-bar.has-server-tabs.has-deck-direct > .server-tabs {
 /* The tabs replace the rail, so the user bar drops Switch server while they show. */
 html.layout-deck
   .deck-top-bar.has-server-tabs
+  ~ .app
+  .deck-sidebar-status
+  .user-bar
+  [data-testid="disconnect-btn"] {
+  display: none;
+}
+html.layout-deck
+  .deck-top-bar.has-server-tabs
   ~ .deck-status-bar
   .user-bar
   [data-testid="disconnect-btn"] {
   display: none;
+}
+html.layout-deck .deck-top-bar.has-server-tabs ~ .app .deck-sidebar-status .user-bar .ub-controls {
+  gap: 6px;
 }
 html.layout-deck .deck-top-bar.has-server-tabs ~ .deck-status-bar .user-bar .ub-controls {
   gap: 6px;
@@ -430,10 +441,26 @@ html.layout-deck.high-contrast .server-tab.drop-into {
   }
   html.layout-deck
     .deck-top-bar.has-server-tabs
+    ~ .app
+    .deck-sidebar-status
+    .user-bar
+    [data-testid="disconnect-btn"] {
+    display: flex;
+  }
+  html.layout-deck
+    .deck-top-bar.has-server-tabs
     ~ .deck-status-bar
     .user-bar
     [data-testid="disconnect-btn"] {
     display: flex;
+  }
+  html.layout-deck
+    .deck-top-bar.has-server-tabs
+    ~ .app
+    .deck-sidebar-status
+    .user-bar
+    .ub-controls {
+    gap: 2px;
   }
   html.layout-deck .deck-top-bar.has-server-tabs ~ .deck-status-bar .user-bar .ub-controls {
     gap: 2px;

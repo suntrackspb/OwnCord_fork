@@ -100,6 +100,10 @@ release changes the database, and anything an operator must do first.)
 
 ## Unreleased
 
+### Changed
+
+- On desktop in Command Deck, call and screen sharing controls sit under the channel list. Collapse the participant strip directly in the call to give streams more room.
+
 ### Known issues
 
 - **Linux: the crash with your camera on during a screen share is fixed for realtime-priority setups, but not yet confirmed on every PC that showed it.** If it still happens to you, use one at a time.

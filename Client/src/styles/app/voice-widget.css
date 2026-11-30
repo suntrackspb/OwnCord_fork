@@ -182,6 +182,69 @@
 select[hidden] + .vw-stream-stop {
   grid-column: 1 / -1;
 }
+.vw-stream-settings,
+.vw-stream-stop > svg {
+  display: none;
+}
+.deck-sidebar-status .vw-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.deck-sidebar-status .vw-header-sub {
+  grid-column: 1;
+}
+.deck-sidebar-status .vw-header > .disconnect {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-sm);
+  color: var(--text-danger);
+}
+.deck-sidebar-status .vw-header > .disconnect:hover {
+  background: color-mix(in srgb, var(--red) 15%, transparent);
+}
+.deck-sidebar-status .vw-stats > .vw-ns {
+  align-self: end;
+}
+.deck-sidebar-status .voice-widget .vw-stream-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
+}
+.deck-sidebar-status .vw-stream-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.deck-sidebar-status .vw-stream-card > div:last-child {
+  display: contents;
+}
+.deck-sidebar-status .vw-stream-card :is(.vw-stream-settings:not([hidden]), .vw-stream-stop) {
+  display: grid;
+  place-items: center;
+  width: var(--space-7);
+  height: var(--space-7);
+}
+.deck-sidebar-status .vw-stream-card .vw-stream-stop {
+  grid-area: 1 / 3;
+}
+.deck-sidebar-status .vw-stream-stop > svg {
+  display: block;
+}
+.deck-sidebar-status .vw-stream-stop > span,
+.deck-sidebar-status
+  .vw-stream-card:not(.vw-stream-card--expanded)
+  :is(select, [data-testid="vw-stream-change"]) {
+  display: none;
+}
+.deck-sidebar-status .vw-stream-card--expanded :is(select, [data-testid="vw-stream-change"]) {
+  grid-area: auto / 1 / auto / -1;
+}
 /* The listen-only explanation sits below the Grant Microphone button: the
    state needs a reason and a next step, not just an action (BPR-092). */
 .vw-mic-notice {

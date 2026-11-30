@@ -282,6 +282,22 @@ describe("VoiceWidget", () => {
     widget.destroy?.();
   });
 
+  it("puts active share settings above the desktop call header and closes them with Escape", async () => {
+    container.classList.add("deck-sidebar-status");
+    const { widget, card } = await mountStreamCard();
+    expect(card.parentElement?.firstElementChild).toBe(card);
+
+    const settings = card.querySelector<HTMLButtonElement>(".vw-stream-settings")!;
+    expect(settings.getAttribute("aria-expanded")).toBe("false");
+    settings.click();
+    expect(card.classList.contains("vw-stream-card--expanded")).toBe(true);
+    const quality = card.querySelector<HTMLSelectElement>('[data-testid="vw-stream-quality"]')!;
+    quality.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(settings.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(settings);
+    widget.destroy?.();
+  });
+
   it("shows no stream card while the share picker is open, nor after it is cancelled", async () => {
     setVoiceChannel(1, []);
     mockShareStream.mockReturnValue(null);

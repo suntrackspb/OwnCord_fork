@@ -4,6 +4,9 @@
  */
 import { isPhoneLayout } from "@lib/ui/bottomSheet";
 import { SURFACE_RESIZE_EVENT } from "@lib/voice/videoSurface";
+import { voiceText } from "../../../i18n/voice";
+import { createElement } from "@lib/dom";
+import { createIcon } from "@lib/icons";
 import {
   CALL_BAR_SPACE,
   CALL_BAR_SPACE_PHONE,
@@ -14,7 +17,7 @@ import {
 } from "./gridShared";
 import { packTiles, type PackTile, type TileSize } from "./packLayout";
 import type { GridState, GridApi } from "./gridState";
-import { createPeopleStrip, isAvatarCell } from "./gridPeopleStrip";
+import { createPeopleStrip, isAvatarCell, type StripSpace } from "./gridPeopleStrip";
 import { createGridCards } from "./gridCards";
 
 /** The shape of a tile whose picture has no size yet, and of an avatar tile. */
@@ -39,6 +42,41 @@ export function aspectOf(video: HTMLVideoElement): number {
 /** Whether `next` differs from `last` by more than the tolerance. */
 export function aspectMoved(last: number | undefined, next: number): boolean {
   return last === undefined || Math.abs(next - last) / last > ASPECT_TOLERANCE;
+}
+
+function usesSidebarControls(st: GridState): boolean {
+  return (
+    st.callView &&
+    st.callPop === null &&
+    st.root?.ownerDocument.querySelector(".deck-sidebar-status .voice-widget.visible") != null
+  );
+}
+
+function syncStripToggle(st: GridState, api: GridApi, space?: StripSpace): void {
+  const bar = st.viewBar;
+  if (bar === null) return;
+  let toggle = bar.querySelector<HTMLButtonElement>(".video-grid__strip-toggle");
+  if (space?.active !== true) {
+    if (toggle !== null) toggle.hidden = true;
+    return;
+  }
+  if (toggle === null) {
+    toggle = createElement("button", {
+      type: "button",
+      class: "video-grid__view-menu video-grid__strip-toggle",
+      "data-testid": "call-participants-toggle",
+    });
+    toggle.append(createIcon("users", 16), createIcon("chevron-up", 14));
+    toggle.addEventListener("click", () => api.setView("strip", !st.viewOn.strip));
+    bar.prepend(toggle);
+  }
+  toggle.hidden = false;
+  const expanded = space.h > 0 || space.w > 0;
+  const label = voiceText(expanded ? "grid.hideStrip" : "grid.showStrip");
+  toggle.classList.toggle("video-grid__strip-toggle--side", space.side);
+  toggle.setAttribute("aria-expanded", String(expanded));
+  toggle.setAttribute("aria-label", label);
+  toggle.title = label;
 }
 
 export function createGridSizing(st: GridState, api: GridApi) {
@@ -98,15 +136,22 @@ export function createGridSizing(st: GridState, api: GridApi) {
   function applyGridSizes(): void {
     if (st.root === null) return;
     const { width: cw, height: ch } = st.root.getBoundingClientRect();
-    const viewsAbove = st.callBar !== null && !isPhoneLayout() && cw > 0 && cw <= VIEWS_ABOVE_PX;
+    const sidebarCall = usesSidebarControls(st);
+    const viewsAbove =
+      !sidebarCall && st.callBar !== null && !isPhoneLayout() && cw > 0 && cw <= VIEWS_ABOVE_PX;
+    st.root.classList.toggle("video-grid--sidebar-call", sidebarCall);
     st.root.classList.toggle("video-grid--views-above", viewsAbove);
     api.syncTileArrange();
     const sized = cw > 0 && ch > 0;
     const shown = api.shownTiles();
-    if (seatCards(shown)) return;
-    const barSpace = barSpaceOf(viewsAbove);
+    if (seatCards(shown)) {
+      syncStripToggle(st, api);
+      return;
+    }
+    const barSpace = sidebarCall ? 0 : barSpaceOf(viewsAbove);
     // With a video tile on show the people leave the packed area for the strip.
     const space = peopleStrip.seat(cw, ch, shown, barSpace);
+    syncStripToggle(st, api, sidebarCall && shown.some(isAvatarCell) ? space : undefined);
     const input = packInput(space.active ? shown.filter((el) => !isAvatarCell(el)) : shown);
     // Tiles go absolute only once there is a size to place them in.
     const packed = input.length > 0 && sized;
