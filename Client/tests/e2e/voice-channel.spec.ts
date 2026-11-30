@@ -145,6 +145,6 @@ test.describe("Voice Channel Items", () => {
     await expect(controls.locator("button[aria-label='Mute']")).toHaveCount(0);
     await expect(controls.locator("button[aria-label='Camera']")).toBeVisible();
     await expect(controls.locator("button[aria-label='Screenshare']")).toBeVisible();
-    await expect(controls.locator("button[aria-label='Disconnect']")).toBeVisible();
+    await expect(page.locator(".voice-widget button[aria-label='Disconnect']")).toBeVisible();
   });
 });
