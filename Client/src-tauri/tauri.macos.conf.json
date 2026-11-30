@@ -4,7 +4,8 @@
     "createUpdaterArtifacts": false,
     "icon": ["icons/icon.icns"],
     "macOS": {
-      "signingIdentity": "-"
+      "signingIdentity": "-",
+      "entitlements": "Entitlements.plist"
     }
   }
 }

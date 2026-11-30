@@ -62,6 +62,11 @@ jobs:
           executable=$(plutil -extract CFBundleExecutable raw "$plist")
           test "$(lipo -archs "$app/Contents/MacOS/$executable")" = arm64
           codesign --verify --deep --strict --verbose=2 "$app"
+          entitlements="$RUNNER_TEMP/owncord-entitlements.plist"
+          codesign -d --entitlements - "$app" > "$entitlements"
+          for key in com.apple.security.device.audio-input com.apple.security.device.camera; do
+            test "$(/usr/libexec/PlistBuddy -c "Print :$key" "$entitlements")" = true
+          done
           plutil -extract NSMicrophoneUsageDescription raw "$plist"
           plutil -extract NSCameraUsageDescription raw "$plist"
 
