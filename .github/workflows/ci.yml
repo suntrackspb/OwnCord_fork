@@ -409,6 +409,7 @@ jobs:
       # released binary the harness spawns, which reads only OWNCORD_* and has
       # no business being handed one.
       - name: Download the release to upgrade from
+        id: rehearsal-from
         if: env.RUN_SERVER != 'false'
         shell: bash
         env:
@@ -422,6 +423,10 @@ jobs:
           mkdir -p "$dir"
           tag=$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[0].tagName')
           if [ -z "$tag" ]; then
+            if [ "$GITHUB_REPOSITORY" = suntrackspb/OwnCord_fork ]; then
+              echo "::notice::The fork has no published release to rehearse an upgrade from"
+              exit 0
+            fi
             echo "::error::no published release to rehearse an upgrade from"
             exit 1
           fi
@@ -462,9 +467,10 @@ jobs:
           esac
           chmod +x "$from"
           echo "REHEARSAL_FROM=$from" >> "$GITHUB_ENV"
+          echo "available=true" >> "$GITHUB_OUTPUT"
 
       - name: Rehearse upgrade and rollback from the latest release
-        if: env.RUN_SERVER != 'false'
+        if: env.RUN_SERVER != 'false' && steps.rehearsal-from.outputs.available == 'true'
         shell: bash
         run: |
           set -euo pipefail

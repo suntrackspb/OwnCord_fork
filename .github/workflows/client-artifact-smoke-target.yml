@@ -168,6 +168,8 @@ jobs:
   smoke:
     name: Smoke installed artifact
     needs: build
+    env:
+      OWNCORD_ARTIFACT_VERSION: ${{ inputs.build-version }}
     # Called from release.yml the build job is skipped and the bundles come
     # from the caller's run.
     if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}

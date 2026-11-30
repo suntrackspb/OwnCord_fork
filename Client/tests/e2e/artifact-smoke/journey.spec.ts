@@ -28,7 +28,10 @@ const ARTIFACTS = process.env.OWNCORD_ARTIFACT_DIR ?? "";
 const NEW_PASSWORD = "Recovered-E2E-pass-456!";
 
 async function expectedVersion(): Promise<string> {
-  return JSON.parse(await readFile("src-tauri/tauri.conf.json", "utf8")).version;
+  return (
+    process.env.OWNCORD_ARTIFACT_VERSION ||
+    JSON.parse(await readFile("src-tauri/tauri.conf.json", "utf8")).version
+  );
 }
 
 /**
