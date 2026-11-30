@@ -22,6 +22,7 @@ import {
   type ShareSettings,
 } from "../../lib/voice/videoCapture";
 import { voiceText } from "../../i18n/voice";
+import { hasDesktopSharePicker } from "./desktopShareHost";
 import type { CodecChoice } from "./videoCodec";
 import {
   bumpLocalShareRev,
@@ -59,6 +60,7 @@ import { liveVideoBudget } from "./videoBudgetNow";
 import type { VoiceRoom } from "@lib/voice/voiceRoom";
 
 const log = createLogger("screenShare");
+type PickedShare = ShareSettings & { track?: LocalVideoTrack; audioTrack?: LocalTrack };
 
 /** The web picker's answer. Null when the enable stops here: a stop came
  *  first, or the dialog closed before Go Live (nothing was captured or
@@ -237,7 +239,7 @@ async function captureShare(
   state: ScreenTrackState,
   deps: VideoTrackDeps,
   room: VoiceRoom,
-  settings: ShareSettings,
+  settings: PickedShare,
   generation: number,
   ended: { remove?: () => void },
 ): Promise<CapturedShare | null> {
@@ -246,10 +248,12 @@ async function captureShare(
   // Linux captures in the native backend (no getDisplayMedia behind a
   // WebRTC-less webview): its room's picker-and-capture stands in and sets
   // the capture from the picker's per-share quality.
-  const screenTracks = isLinuxDesktop()
-    ? // The native tracks stand in for LocalTrack, as the camera's do (createCameraTrack).
-      ((await room.localParticipant.createScreenTracks()) as LocalTrack[])
-    : await createLocalScreenTracks(captureOptions);
+  const screenTracks = settings.track
+    ? [settings.track, ...(settings.audioTrack ? [settings.audioTrack] : [])]
+    : isLinuxDesktop()
+      ? // The native tracks stand in for LocalTrack, as the camera's do (createCameraTrack).
+        ((await room.localParticipant.createScreenTracks()) as LocalTrack[])
+      : await createLocalScreenTracks(captureOptions);
   if ((state.generation ?? 0) !== generation) {
     // A disableScreenshare ran to completion while the OS picker was still
     // up — it already reset localScreenshare and sent voice_screenshare
@@ -337,7 +341,7 @@ async function startShare(
   deps: VideoTrackDeps,
   room: VoiceRoom,
   ws: WsClient,
-  settings: ShareSettings,
+  settings: PickedShare,
   generation: number,
 ): Promise<void> {
   const { quality, fps, appAudioOn } = settings;
@@ -405,7 +409,7 @@ export async function enableScreenshare(
   }
   setLocalScreenshare(true);
   const generation = state.generation ?? 0;
-  let settings: ShareSettings = {
+  let settings: PickedShare = {
     quality: getScreenShareQuality(),
     fps: getScreenShareFps(),
     appAudioOn: false,
@@ -413,7 +417,31 @@ export async function enableScreenshare(
   // Linux picks inside its own capture; a headless run (no dialog registered)
   // keeps the saved defaults.
   const showPicker = isLinuxDesktop() ? null : getScreenSourcePicker();
-  if (showPicker !== null) {
+  if (hasDesktopSharePicker()) {
+    if (showPicker === null) {
+      setLocalScreenshare(false);
+      return;
+    }
+    try {
+      const { pickDesktopShare } = await import("./desktopShare");
+      const stale = (): boolean =>
+        (state.generation ?? 0) !== generation || deps.getRoom() !== room;
+      const pick = await pickDesktopShare(showPicker, settings.quality, settings.fps, false, stale);
+      if (stale()) {
+        pick?.track.stop();
+        pick?.audioTrack?.stop();
+        return;
+      }
+      if (!pick) {
+        setLocalScreenshare(false);
+        return;
+      }
+      settings = pick;
+    } catch (err) {
+      failShareEnable(state, room, generation, deps, err);
+      return;
+    }
+  } else if (showPicker !== null) {
     const pick = await pickWebShareQuality(showPicker, settings.quality, settings.fps);
     const accepted = acceptSharePick(state, generation, pick);
     if (accepted === null) return;

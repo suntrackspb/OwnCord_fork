@@ -1,6 +1,6 @@
 /**
  * The video grid's tile construction, split from gridStreams.ts: the tile's
- * elements, controls, zoom, keys, menu and the self-share cover. One factory
+ * elements, controls, zoom, keys, and menu. One factory
  * per grid, sharing the grid's state and api.
  */
 import { createElement, appendChildren, setOwnedTimeout } from "@lib/dom";
@@ -29,91 +29,45 @@ import { buildTileLabel, buildTileVideo, buildViewersBadge } from "./tileParts";
 export function createGridTileBuild(st: GridState, api: GridApi, menus: GridMenus) {
   const { selfMenuOptions, tileMenuOptions } = menus;
 
-  function buildSelfCover(
-    tileId: number,
-    stream: MediaStream,
-    hasAudio: boolean,
-    signal: AbortSignal,
-  ): HTMLDivElement {
-    const track = stream.getVideoTracks()[0];
-    const surface = track?.getSettings?.()?.displaySurface;
-    const title =
-      surface === "window"
-        ? voiceText("tile.sharingWindow")
-        : surface === "browser"
-          ? voiceText("tile.sharingTab")
-          : voiceText("tile.sharingScreen");
-    const detail = createElement("div", { class: "video-self-detail" });
-    // The rate actually sent, never the requested one: the capture can fall
-    // short of it (a 60 Hz monitor, a busy encoder).
-    const renderDetail = (fps: number | null): void => {
-      const parts: string[] = [];
-      // Read each time: the share's quality can change while it runs.
-      const shown = track?.getSettings?.().height;
-      if (shown !== undefined) {
-        // Plain strings: the catalog would group 1080 as "1,080".
-        const height = String(shown);
-        parts.push(
-          fps === null
-            ? voiceText("tile.qualityHeight", { height })
-            : voiceText("tile.shareQuality", { height, fps: String(Math.round(fps)) }),
+  function bindShareDetails(entry: CellEntry, live: HTMLElement, select: HTMLElement): void {
+    const { signal } = entry.listeners;
+    const render = (sample: ShareSenderSample | null, measured: boolean): void => {
+      const stream = entry.video.srcObject as MediaStream | null;
+      const height = stream?.getVideoTracks()[0]?.getSettings?.().height;
+      const details: string[] = [];
+      if (height !== undefined) {
+        details.push(
+          sample?.sentFps === undefined
+            ? voiceText("tile.qualityHeight", { height: String(height) })
+            : voiceText("tile.shareQuality", {
+                height: String(height),
+                fps: String(Math.round(sample.sentFps)),
+              }),
         );
       }
-      parts.push(hasAudio ? voiceText("tile.withAudio") : voiceText("tile.noAudio"));
-      detail.textContent = parts.join(" · ");
+      details.push(
+        entry.config?.hasAudio ? voiceText("tile.withAudio") : voiceText("tile.noAudio"),
+      );
+      const quality = details.join(" · ");
+      const sender = measured ? st.infoModule?.senderText(sample) : "";
+      const layers = measured ? st.infoModule?.layersText(sample) : "";
+      live.title = [quality, sender, layers].filter(Boolean).join("\n");
+      select.setAttribute("aria-description", live.title);
     };
-    renderDetail(null);
-    // Why the share sends what it does: the capture rate, what limits
-    // the encoder, and which encoder. Filled once the first poll is back.
-    const senderLine = createElement("div", { class: "video-self-stats" });
-    senderLine.hidden = true;
     const pollSender = async (): Promise<void> => {
       let sample: ShareSenderSample | null = null;
       try {
         sample = (await st.callbacks.getLocalShareStats?.()) ?? null;
         st.infoModule ??= await import("./streamInfo");
       } catch (err) {
-        log.debug("Local share stats unavailable", { tileId, err });
+        log.debug("Local share stats unavailable", { err });
       }
       if (signal.aborted) return;
-      renderDetail(sample?.sentFps ?? null);
-      const text = st.infoModule?.senderText(sample) ?? "";
-      senderLine.textContent = text;
-      senderLine.title = st.infoModule?.layersText(sample) ?? "";
-      senderLine.hidden = text === "";
+      render(sample, true);
       setOwnedTimeout(signal, () => void pollSender(), STATS_POLL_MS);
     };
+    render(null, false);
     setOwnedTimeout(signal, () => void pollSender(), STATS_POLL_MS);
-
-    const cover = createElement("div", { class: "video-self-cover" });
-    const actions = createElement("div", { class: "video-self-actions" });
-    const stop = createElement(
-      "button",
-      { type: "button", class: "btn-danger", "data-tile-control": "stop-sharing" },
-      voiceText("tile.stopSharing"),
-    );
-    stop.addEventListener("click", (e) => {
-      e.stopPropagation();
-      st.callbacks.onStopSharing?.();
-    });
-    const hide = createElement(
-      "button",
-      { type: "button", class: "btn-ghost", "data-tile-control": "hide-preview" },
-      voiceText("tile.hidePreview"),
-    );
-    hide.addEventListener("click", (e) => {
-      e.stopPropagation();
-      api.setStopped(tileId, true);
-    });
-    appendChildren(actions, stop, hide);
-    appendChildren(
-      cover,
-      createElement("div", { class: "video-self-title" }, title),
-      detail,
-      senderLine,
-      actions,
-    );
-    return cover;
   }
 
   /** Filled by the stats poll while you watch this screen share. */
@@ -142,11 +96,17 @@ export function createGridTileBuild(st: GridState, api: GridApi, menus: GridMenu
     );
     back.hidden = true;
     nav.appendChild(back);
-    // Pop out: the stream in a window of its own (togglePopout), and the
-    // same control brings it back. The Android app has one window, and your
-    // own screen share shows its cover, not the picture.
     const ownShare = config?.isSelf === true && config.isScreenshare;
-    if (!isAndroidApp() && !ownShare) {
+    if (ownShare) {
+      nav.prepend(
+        tileButton(voiceText("tile.hidePreview"), "eye-off", "hide-preview", () =>
+          api.setStopped(userId, true),
+        ),
+        tileButton(voiceText("tile.stopSharing"), "monitor-off", "stop-sharing", () =>
+          st.callbacks.onStopSharing?.(),
+        ),
+      );
+    } else if (!isAndroidApp()) {
       const pip = tileButton(voiceText("tile.popOut"), "picture-in-picture-2", "pip", () =>
         api.togglePopout(userId),
       );
@@ -279,23 +239,16 @@ export function createGridTileBuild(st: GridState, api: GridApi, menus: GridMenu
     cell.addEventListener("click", (e) => onTileClick(e, userId, cell));
 
     const entry: CellEntry = { el: cell, video, config, listeners: new Disposable(), name: "" };
-    equipTile(userId, entry, stream, nav, back);
+    equipTile(userId, entry, nav, back);
+    const live = label.querySelector<HTMLElement>(".video-live");
+    if (config?.isSelf === true && live !== null) bindShareDetails(entry, live, select);
     return entry;
   }
 
-  /** The tile's zoom, keys, remote controls, menu and self-share cover. */
-  function equipTile(
-    userId: number,
-    entry: CellEntry,
-    stream: MediaStream | null,
-    nav: HTMLElement,
-    back: HTMLElement,
-  ): void {
+  /** The tile's zoom, keys, remote controls and menu. */
+  function equipTile(userId: number, entry: CellEntry, nav: HTMLElement, back: HTMLElement): void {
     const { el: cell, config } = entry;
-    // Your own screen share shows its cover, not the picture: nothing to zoom.
-    if (config?.isSelf !== true || !config.isScreenshare) {
-      entry.zoom = bindVideoZoom(cell, entry.listeners.signal);
-    }
+    entry.zoom = bindVideoZoom(cell, entry.listeners.signal);
     bindFullscreenKeys(cell, userId, entry.listeners.signal);
     api.watchTileShape(entry);
     if (config !== undefined && !config.isSelf) addRemoteControls(userId, entry, config, nav, back);
@@ -303,15 +256,7 @@ export function createGridTileBuild(st: GridState, api: GridApi, menus: GridMenu
     if (config !== undefined && (!config.isSelf || !config.isScreenshare)) {
       bindTileMenu(userId, entry, config);
     }
-
-    // Your own screen share: say what is going out instead of showing a
-    // hall of mirrors, with Stop sharing always at hand.
-    if (config?.isSelf === true && config.isScreenshare && stream !== null) {
-      cell.appendChild(
-        buildSelfCover(userId, stream, config.hasAudio === true, entry.listeners.signal),
-      );
-    }
   }
 
-  return { buildTile, buildSelfCover };
+  return { buildTile };
 }

@@ -41,6 +41,7 @@ import {
 } from "./screenShare";
 import { bumpLocalShareRev } from "../../stores/voice.store";
 import { isLinuxDesktop } from "@lib/hostOs";
+import { hasDesktopSharePicker } from "./desktopShareHost";
 import { fitGpuH264Share, gpuH264SizeCap, setH264GpuProfiles } from "../../lib/voice/h264Profile";
 import { h264GpuPublish } from "./videoCodec";
 import {
@@ -273,7 +274,17 @@ async function swapSource(
   run: SourceChangeRun,
 ): Promise<void> {
   const captureOptions = getScreenShareCaptureOptions(live.quality, live.fps);
-  run.fresh = await createLocalScreenTracks(captureOptions);
+  if (hasDesktopSharePicker()) {
+    const { pickReplacementTracks } = await import("./desktopShare");
+    run.fresh = await pickReplacementTracks(
+      live.quality,
+      live.fps,
+      () => superseded(state, deps, live),
+      state.appAudioOn,
+    );
+  } else {
+    run.fresh = await createLocalScreenTracks(captureOptions);
+  }
   const freshVideo = await prepareFreshVideo(state, deps, live, run, captureOptions);
   if (freshVideo === null) return;
   const oldAudio = live.tracks.find((t) => t.kind === Track.Kind.Audio);

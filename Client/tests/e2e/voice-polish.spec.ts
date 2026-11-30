@@ -153,39 +153,67 @@ test.describe("video tile overlay keyboard parity", () => {
   // the overlay markup and CSS are what this lane changed, so driving the
   // component's own addStream (with a stub stream) is the honest check. The
   // production preview serves only the bundle, so there the tests skip.
-  async function mountGrid(page: Page): Promise<void> {
+  async function mountGrid(page: Page, ownShare = false): Promise<void> {
     await bootJoined(page);
-    const mounted = await page.evaluate(async (moduleUrl) => {
-      let mod;
-      try {
-        mod = await import(/* @vite-ignore */ moduleUrl);
-      } catch {
-        return false;
-      }
-      const host = document.createElement("div");
-      host.id = "b9-grid-host";
-      host.style.cssText = "position:fixed;inset:0 auto auto 0;width:640px;height:360px;z-index:1";
-      document.body.appendChild(host);
-      const grid = mod.createVideoGrid();
-      grid.mount(host);
-      // A real MediaStream (canvas capture) so the browser accepts srcObject.
-      const canvas = document.createElement("canvas");
-      canvas.width = 320;
-      canvas.height = 180;
-      const stream = canvas.captureStream(1);
-      grid.addStream(42, "peer", stream, {
-        isSelf: false,
-        audioUserId: 42,
-        isScreenshare: false,
-      });
-      return true;
-    }, "/src/features/voice/videoGrid/VideoGrid.ts");
+    const mounted = await page.evaluate(
+      async ({ moduleUrl, ownShare }) => {
+        let mod;
+        try {
+          mod = await import(/* @vite-ignore */ moduleUrl);
+        } catch {
+          return false;
+        }
+        const host = document.createElement("div");
+        host.id = "b9-grid-host";
+        host.style.cssText =
+          "position:fixed;inset:0 auto auto 0;width:640px;height:360px;z-index:1";
+        document.body.appendChild(host);
+        const grid = mod.createVideoGrid();
+        grid.mount(host);
+        // A real MediaStream (canvas capture) so the browser accepts srcObject.
+        const canvas = document.createElement("canvas");
+        canvas.width = 320;
+        canvas.height = 180;
+        const stream = canvas.captureStream(1);
+        canvas.getContext("2d")!.fillRect(0, 0, canvas.width, canvas.height);
+        grid.addStream(42, ownShare ? "Your Screen" : "peer", stream, {
+          isSelf: ownShare,
+          audioUserId: 42,
+          isScreenshare: ownShare,
+        });
+        return true;
+      },
+      { moduleUrl: "/src/features/voice/videoGrid/VideoGrid.ts", ownShare },
+    );
     test.skip(!mounted, "needs the dev server's modules");
     await expect(page.locator("#b9-grid-host .video-cell")).toBeVisible();
     // The join click leaves the pointer on the sidebar, which the host covers;
     // park it outside the host so the tile starts un-hovered.
     await page.mouse.move(900, 600);
   }
+
+  test("your screen share shows its picture in full screen and after restoring the preview", async ({
+    page,
+  }) => {
+    await mountGrid(page, true);
+    const tile = page.locator("#b9-grid-host .video-cell");
+    const video = tile.locator("video");
+    const hide = tile.getByRole("button", { name: "Hide preview" });
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBe(320);
+    await tile.getByRole("button", { name: "Full screen", exact: true }).click();
+    await expect(tile.getByRole("button", { name: "Exit full screen" })).toBeVisible();
+    await expect(tile.locator(".video-self-cover")).toHaveCount(0);
+    expect(await findUnnamedControls(tile)).toEqual([]);
+    await hide.focus();
+    await page.keyboard.press("Enter");
+    await expect(video).toBeHidden();
+    const show = tile.getByRole("button", { name: "Show preview" });
+    await expect(show).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(video).toBeVisible();
+    await expect(hide).toBeFocused();
+    await expect(tile.locator(".video-self-cover, .video-stopped")).toHaveCount(0);
+  });
 
   test("a tile's audio controls reveal on focus, not only on hover", async ({ page }) => {
     await mountGrid(page);

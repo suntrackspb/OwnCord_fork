@@ -102,13 +102,25 @@ platform invoke bindings, including all conditional platform/feature handlers:
 
 | Measure                                                    | Value |
 | ---------------------------------------------------------- | ----- |
-| Files under `Client/src/` importing `@tauri-apps/*`        | 32    |
-| Distinct `invoke` command names called from `Client/src/`  | 133   |
-| `#[tauri::command]` handlers in `Client/src-tauri/`        | 136   |
+| Files under `Client/src/` importing `@tauri-apps/*`        | 33    |
+| Distinct `invoke` command names called from `Client/src/`  | 138   |
+| `#[tauri::command]` handlers in `Client/src-tauri/`        | 141   |
 | TS calls with no matching Rust handler                     | 0     |
 | Uses of the `window.__TAURI__` global                      | 0     |
 | Environment-detection helper (`isDesktop()` or equivalent) | 1     |
 | Files under `Client/src/platform/`                         | 62    |
+
+Windows, macOS with ScreenCaptureKit, and Linux/X11 use the same source grid
+and settings. Each requests thumbnails for visible cards. Windows paints window
+and monitor thumbnails using GDI and opens Windows Graphics Capture on Go Live.
+On macOS the host retains the listed ScreenCaptureKit objects and delivers the
+selected stream's video and optional audio to WebKit. macOS releases before
+12.3 use the system picker. Both native hosts release the stream when the
+client stops reading it.
+
+On X11 the Linux voice backend supplies thumbnails through
+`native_voice_screen_preview`. On Wayland it opens the desktop portal directly
+with the saved quality, frame rate and sound preference.
 
 The handler count includes the Android-only `is_metered` registration
 (`metered_network.rs`). Its `owncord-metered-network` plugin delivers
@@ -242,6 +254,7 @@ native_voice_play_sound
 native_voice_publish_camera
 native_voice_publish_screen
 native_voice_publish_screen_audio
+native_voice_screen_preview
 native_voice_screen_sources
 native_voice_set_audio_processing
 native_voice_set_device
@@ -321,6 +334,10 @@ take_shared
 voice_shortcuts_set_keys
 voice_shortcuts_start
 voice_shortcuts_supported
+desktop_screen_frame
+desktop_screen_list
+desktop_screen_open
+desktop_screen_preview
 ws_connect
 ws_disconnect
 ws_send

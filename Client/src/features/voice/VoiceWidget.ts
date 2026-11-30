@@ -276,8 +276,7 @@ export function createVoiceWidget(options: VoiceWidgetOptions): MountableCompone
       setCallRow(false);
       stopStatsPoller();
       stopElapsedTimer();
-      statsPane?.el.classList.remove("visible");
-      signalBtn?.el.setAttribute("aria-expanded", "false");
+      setStatsOpen(false);
       return;
     }
 
@@ -334,10 +333,9 @@ export function createVoiceWidget(options: VoiceWidgetOptions): MountableCompone
     return link;
   }
 
-  function toggleStatsPane(): void {
-    if (statsPane === null || signalBtn === null) return;
-    const open = statsPane.el.classList.toggle("visible");
-    signalBtn.el.setAttribute("aria-expanded", String(open));
+  function setStatsOpen(open: boolean): void {
+    statsPane?.el.classList.toggle("visible", open);
+    signalBtn?.el.setAttribute("aria-expanded", String(open));
   }
 
   function createNoiseButton(): HTMLButtonElement {
@@ -374,7 +372,10 @@ export function createVoiceWidget(options: VoiceWidgetOptions): MountableCompone
     securedBadge = createSecuredBadge("vw-secured");
     timerEl = createElement("span", { class: "vw-timer" }, "00:00");
     channelNameEl = createElement("span", { class: "vw-channel" }, t("widget.channelFallback"));
-    signalBtn = createSignalButton(toggleStatsPane, disposable.signal);
+    signalBtn = createSignalButton(
+      () => setStatsOpen(!statsPane?.el.classList.contains("visible")),
+      disposable.signal,
+    );
 
     const headerMain = createElement("div", { class: "vw-header-main" });
     appendChildren(headerMain, statusLabel, timerEl);
@@ -386,7 +387,15 @@ export function createVoiceWidget(options: VoiceWidgetOptions): MountableCompone
     const headerSub = createElement("div", { class: "vw-header-sub" });
     appendChildren(headerSub, channelNameEl, securedBadge.el, signalBtn.el, nsBtn);
     appendChildren(header, headerMain, headerSub);
-    return { header, headerMain, headerSub, timer: timerEl, noise: nsBtn };
+    return {
+      header,
+      headerMain,
+      headerSub,
+      timer: timerEl,
+      noise: nsBtn,
+      badge: securedBadge.el,
+      ping: signalBtn.el,
+    };
   }
 
   function mount(container: Element): void {
@@ -429,7 +438,14 @@ export function createVoiceWidget(options: VoiceWidgetOptions): MountableCompone
     container.appendChild(root);
 
     mountSidebarVoiceLayout(
-      { ...header, widget: root, stats: stats.el, actions, streamCard: () => streamCard?.el },
+      {
+        ...header,
+        widget: root,
+        stats: stats.el,
+        closeStats: () => setStatsOpen(false),
+        actions,
+        streamCard: () => streamCard?.el,
+      },
       disposable.signal,
     );
   }

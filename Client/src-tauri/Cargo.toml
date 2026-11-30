@@ -38,6 +38,7 @@ name = "owncord_client_lib"
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [build-dependencies]
+cc = "1"
 tauri-build = { version = "2", features = [] }
 
 [features]
@@ -156,6 +157,7 @@ keyring-core = "1"
 rustls-platform-verifier = "0.7"
 
 [target.'cfg(windows)'.dependencies]
+png = "0.18"
 # Win32_UI_Input_KeyboardAndMouse: push-to-talk key polling (ptt.rs) and,
 # with Win32_System_SystemInformation's GetTickCount, the last-input time
 # auto-idle reads (idle.rs).
@@ -165,6 +167,14 @@ rustls-platform-verifier = "0.7"
 # 0.62 is the version tauri, tao, wry, cpal and tauri-winrt-notification
 # build, so the whole tree shares one copy of the crate; move it with them.
 windows = { version = "0.62", features = [
+    "Graphics_Capture",
+    "Graphics_DirectX_Direct3D11",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_System_WinRT_Graphics_Capture",
+    "Win32_System_WinRT_Direct3D11",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_System_SystemInformation",
     # Per-app share audio (windows_app_audio.rs): WASAPI process loopback
@@ -194,6 +204,7 @@ windows = { version = "0.62", features = [
 # screen-sharing bar (windows_share_bar.rs). Version tracks
 # windows-native-keyring-store's windows-sys dep so the two share one build.
 windows-sys = { version = "0.61", features = [
+    "Win32_Storage_Xps",
     "Win32_Foundation",
     "Win32_Security_Cryptography",
     "Win32_UI_WindowsAndMessaging",

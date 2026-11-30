@@ -113,6 +113,7 @@ export interface Platform {
   readonly windowPrefs: WindowPrefs;
   readonly gpuAdapter: GpuAdapter;
   readonly appAudio: AppAudio;
+  readonly listShareSources?: () => Promise<import("./desktopScreen").DesktopScreenList>;
   readonly musicAudio: MusicAudio;
   readonly callService: CallService;
   readonly meteredNetwork: MeteredNetwork;

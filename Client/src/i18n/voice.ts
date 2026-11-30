@@ -228,11 +228,13 @@ export const voiceText = defineCatalog("voice", {
   "picker.window": "Window",
   "picker.shareLabel": "Share {name}",
   "picker.noPreview": "No preview",
+  "picker.loadingPreview": "Loading preview…",
   "picker.tabsLabel": "Share source type",
   "picker.sourcesLabel": "Source to share",
   "picker.screensTab": { one: "Screens ({count})", other: "Screens ({count})" },
   "picker.appsTab": { one: "Applications ({count})", other: "Applications ({count})" },
   "picker.tabEmpty": "Nothing to share in this tab.",
+  "picker.sourceGone": "That source is no longer available. Choose another window or screen.",
   "picker.portalNote":
     "Your desktop will now ask which screen or window to share. People in the call can then watch it. OwnCord only sets the quality below.",
   "picker.windowsNote":

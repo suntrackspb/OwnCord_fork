@@ -17,6 +17,7 @@ import { LocalAudioTrack, type LocalTrack, type TrackPublishOptions } from "live
 import { desktop } from "../../platform/desktop";
 import type { AppAudioErrorCode } from "../../platform/contracts/appAudio";
 import { openAppAudio } from "./appAudioTrack";
+import { desktopShareSource } from "./desktopShareSource";
 import type { ScreenTrackState } from "../../features/voice/screenShare";
 import { createLogger } from "../logger";
 import { showToast } from "../ui/toast";
@@ -58,7 +59,9 @@ export function wantsAppAudio(
   hasChromiumAudio: boolean,
 ): boolean {
   if (switchOn !== true || hasChromiumAudio) return false;
-  return video.getSettings?.()?.displaySurface === "window";
+  return (
+    desktopShareSource(video) !== undefined || video.getSettings?.()?.displaySurface === "window"
+  );
 }
 
 /**
@@ -76,7 +79,11 @@ export async function startAppShareAudio(
   const stopIfLatest = (): void => {
     if (issued === mine) void desktop.appAudio.stop();
   };
-  const started = await desktop.appAudio.start(video.label, "window");
+  const selected = desktopShareSource(video);
+  const started = await desktop.appAudio.start(
+    selected?.audioLabel ?? video.label,
+    selected?.kind === "screen" ? "monitor" : "window",
+  );
   if (!started.ok) {
     if (!isStale() && !SILENT.has(started.code)) {
       log.warn("App audio did not start", { code: started.code });

@@ -102,7 +102,14 @@ release changes the database, and anything an operator must do first.)
 
 ### Changed
 
+- Your own screen share now shows the live picture immediately, including in full screen. Hover over its LIVE badge for stream details.
+- On Windows, choose a window or monitor, stream quality, frame rate and audio in one screen sharing dialog.
+- On Windows and Linux/X11, visible screen sharing previews now refresh while you choose and retry if a window is slow to show its first frame.
+- macOS and Linux/X11 use the same one-step sharing dialog as Windows. Wayland opens the system chooser directly with your saved settings.
+- On Windows, browsing screen sharing previews no longer flashes the yellow capture border.
+
 - On desktop in Command Deck, call and screen sharing controls sit under the channel list. Collapse the participant strip directly in the call to give streams more room.
+- In the desktop call sidebar, click the ping on the left to see statistics above the panel. Enhanced noise suppression is next to Disconnect.
 
 ### Known issues
 

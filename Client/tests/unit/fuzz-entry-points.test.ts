@@ -143,6 +143,7 @@ const commandPassThrough: Record<string, string> = {
   native_voice_start_camera_preview: "camera id used as a lookup key",
   native_voice_unpublish_camera: "track id used as a lookup key",
   native_voice_start_screen: "screen id used as a lookup key",
+  native_voice_screen_preview: "enumerated X11 screen or window id used as a lookup key",
   native_voice_change_screen: "screen id used as a lookup key",
   native_voice_unpublish_screen_audio: "track id used as a lookup key",
   native_voice_set_subscribed: "participant and track ids used as lookup keys",

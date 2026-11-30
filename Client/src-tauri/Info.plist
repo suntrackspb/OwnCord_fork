@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>OwnCord shares application audio when you enable sound for a screen share.</string>
     <key>NSCameraUsageDescription</key>
     <string>OwnCord uses the camera when you share video in a call.</string>
     <key>NSMicrophoneUsageDescription</key>

@@ -18,6 +18,7 @@ import {
   type StreamQuality,
 } from "../livekitSession";
 import { voiceText as t } from "../../../i18n/voice";
+import { desktopShareSource } from "../../../lib/voice/desktopShareSource";
 
 const QUALITIES: readonly StreamQuality[] = ["low", "medium", "high", "source"];
 
@@ -28,14 +29,15 @@ const ID_LABEL = /^(screen|window|web-contents-media-stream):/;
 /** What is going out: the kind of source, and its name when the capture
  *  carries one. */
 export function shareSourceName(track: MediaStreamTrack | undefined): string {
-  const surface = track?.getSettings?.()?.displaySurface;
+  const selected = track && desktopShareSource(track);
+  const surface = selected?.kind ?? track?.getSettings?.()?.displaySurface;
   const kind =
     surface === "window"
       ? t("tile.sharingWindow")
       : surface === "browser"
         ? t("tile.sharingTab")
         : t("tile.sharingScreen");
-  const label = track?.label ?? "";
+  const label = selected?.title ?? track?.label ?? "";
   return label === "" || ID_LABEL.test(label) ? kind : t("card.sourceNamed", { kind, name: label });
 }
 

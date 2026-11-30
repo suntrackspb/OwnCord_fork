@@ -283,14 +283,6 @@ const emit = (envelope: NativeVoiceEnvelope) => {
 const flush = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
-/** Confirm the share dialog, as the user does before anything is captured. */
-const pressGoLive = async () => {
-  const goLive = () =>
-    document.querySelector<HTMLButtonElement>('[data-testid="screen-share-go-live"]');
-  await vi.waitFor(() => expect(goLive()).not.toBeNull());
-  goLive()!.click();
-};
-
 describe("LiveKitSession on the Linux native backend", () => {
   let session: LiveKitSession;
   beforeEach(() => {
@@ -777,9 +769,8 @@ describe("LiveKitSession on the Linux native backend", () => {
     session.setWsClient(ws as never);
     await session.handleVoiceToken("tok", "/livekit", 1, undefined, true);
     host.commands.length = 0;
-    const sharing = session.enableScreenshare();
-    await pressGoLive();
-    await sharing;
+    await session.enableScreenshare();
+    expect(document.querySelector('[data-testid="screen-share-picker"]')).toBeNull();
     // Wayland here: the portal picks, so no source list is shown.
     expect(host.commands).toEqual([
       ["screenSources", []],
@@ -822,9 +813,8 @@ describe("LiveKitSession on the Linux native backend", () => {
 
   it("a Linux share changes quality live as one layer by default", async () => {
     await session.handleVoiceToken("tok", "/livekit", 1, undefined, true);
-    const sharing = session.enableScreenshare();
-    await pressGoLive();
-    await sharing;
+    await session.enableScreenshare();
+    expect(document.querySelector('[data-testid="screen-share-picker"]')).toBeNull();
     host.commands.length = 0;
 
     await session.setScreenshareQuality("high");
@@ -838,9 +828,8 @@ describe("LiveKitSession on the Linux native backend", () => {
     const ws = { send: vi.fn(() => "req-1"), on: vi.fn() };
     session.setWsClient(ws as never);
     await session.handleVoiceToken("tok", "/livekit", 1, undefined, true);
-    const sharing = session.enableScreenshare();
-    await pressGoLive();
-    await sharing;
+    await session.enableScreenshare();
+    expect(document.querySelector('[data-testid="screen-share-picker"]')).toBeNull();
     // The stream card's Quality select reads this: the dialog's pick (the
     // default, medium), not nothing.
     expect(session.getScreenshareQuality()).toBe("medium");
@@ -879,9 +868,8 @@ describe("LiveKitSession on the Linux native backend", () => {
     const ws = { send: vi.fn(() => "req-1"), on: vi.fn() };
     session.setWsClient(ws as never);
     await session.handleVoiceToken("tok", "/livekit", 1, undefined, true);
-    const sharing = session.enableScreenshare();
-    await pressGoLive();
-    await sharing;
+    await session.enableScreenshare();
+    expect(document.querySelector('[data-testid="screen-share-picker"]')).toBeNull();
     const announced = ws.send.mock.calls.length;
     host.screenQuality = () =>
       Promise.resolve({ ok: false, stage: "refused", message: "a source change is pending" });
@@ -908,9 +896,8 @@ describe("LiveKitSession on the Linux native backend", () => {
     const toasts = { show: vi.fn() };
     initToast(toasts as unknown as ToastContainer);
     try {
-      const sharing = session.enableScreenshare();
-      await pressGoLive();
-      await sharing;
+      await session.enableScreenshare();
+      expect(document.querySelector('[data-testid="screen-share-picker"]')).toBeNull();
     } finally {
       desktop.nativeVoice.startScreen = real;
       teardownToast();
@@ -936,9 +923,8 @@ describe("LiveKitSession on the Linux native backend", () => {
     desktop.nativeVoice.startScreen = () =>
       Promise.reject("screen capture produced no frame in time");
     try {
-      const sharing = session.enableScreenshare();
-      await pressGoLive();
-      await sharing;
+      await session.enableScreenshare();
+      expect(document.querySelector('[data-testid="screen-share-picker"]')).toBeNull();
     } finally {
       desktop.nativeVoice.startScreen = real;
     }

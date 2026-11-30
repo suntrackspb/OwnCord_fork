@@ -35,6 +35,7 @@ export const nativeVoice: NativeVoice = {
   startCameraPreview: () => no(),
   stopCameraPreview: () => no(),
   screenSources: () => no(),
+  screenPreview: () => no(),
   startScreen: () => no(),
   publishScreen: () => no(),
   unpublishScreen: () => no(),

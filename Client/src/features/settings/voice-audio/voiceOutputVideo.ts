@@ -21,6 +21,7 @@ import {
   vp9Available,
   vp9Offered,
 } from "../../voice/videoCodec";
+import { voiceText } from "../../../i18n/voice";
 import { settingsText as t } from "../../../i18n/settings";
 import { micTestVolume } from "./voiceTabShared";
 import { mountGpuAdapterRow } from "./voiceGpuAdapter";
@@ -342,6 +343,19 @@ export function mountOutputAndVideo(sc: VoiceTabScope): void {
 
   if (!sc.android)
     sc.cameraCard.append(...sc.screenQualityGroup, ...sc.fpsGroup, buildBackupLayerRow(sc.signal));
+  if (isLinuxDesktop()) {
+    const label = voiceText("picker.shareAudio");
+    const row = createElement("div", { class: "setting-row" });
+    row.append(
+      createElement("span", { class: "setting-label" }, label),
+      createToggle(loadPref("screenShareAudio", true), {
+        signal: sc.signal,
+        label,
+        onChange: (enabled) => savePref("screenShareAudio", enabled),
+      }),
+    );
+    sc.cameraCard.appendChild(row);
+  }
 
   // The codec choice. Off Linux the webview's own encoders decide what is
   // offered; on Linux the native engine offers VP8, Auto (VP8), and H.264 and

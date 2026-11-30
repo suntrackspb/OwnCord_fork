@@ -31,7 +31,7 @@ describe("raw-bytes IPC commands", () => {
   const users = files.filter((f) => rawBytes.test(readFileSync(join(dir, f), "utf8")));
 
   test("the guard still sees the raw-bytes consumers", () => {
-    expect(users).toEqual(["externalContent.ts", "nativeFilesHost.ts"]);
+    expect(users).toEqual(["desktopScreen.ts", "externalContent.ts", "nativeFilesHost.ts"]);
   });
 
   test("every desktop module that invokes a raw-bytes command imports ipcBytes", () => {

@@ -262,6 +262,7 @@ html.layout-deck
 
 /* Wide windows keep the status bar under the channel list. */
 html.layout-deck .deck-status-bar.deck-sidebar-status {
+  position: relative;
   display: block;
   padding: 0;
   background: var(--bg-secondary);

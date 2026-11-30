@@ -46,6 +46,7 @@ export const nativeVoice: NativeVoice = {
     (await service()).startCameraPreview(source, capture),
   stopCameraPreview: async () => (await service()).stopCameraPreview(),
   screenSources: async () => (await service()).screenSources(),
+  screenPreview: async (source) => (await service()).screenPreview(source),
   startScreen: async (session, source, capture) =>
     (await service()).startScreen(session, source, capture),
   publishScreen: async (session, capture, options) =>

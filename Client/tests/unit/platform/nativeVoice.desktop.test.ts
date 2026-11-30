@@ -50,6 +50,7 @@ vi.mock("@tauri-apps/api/core", () => ({
     if (cmd === "native_voice_start_camera_preview") return Promise.resolve(state.preview);
     if (cmd === "native_voice_publish_camera") return Promise.resolve(state.cameraSid);
     if (cmd === "native_voice_screen_sources") return Promise.resolve(state.screen.sources);
+    if (cmd === "native_voice_screen_preview") return Promise.resolve("data:image/png;base64,AA==");
     if (cmd === "native_voice_start_screen") return Promise.resolve(state.screen.started);
     if (cmd === "native_voice_publish_screen") return Promise.resolve(state.screen.sid);
     if (cmd === "native_voice_get_stats") {

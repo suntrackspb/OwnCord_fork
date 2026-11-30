@@ -5,7 +5,6 @@
 // This registry is statically reachable from the entry, so anything a member
 // imports statically lands in the startup chunk. A member whose native module
 // was lazy before it moved keeps it a dynamic `import()` inside its methods.
-import { appAudio } from "./appAudio";
 import { appMetadata } from "./appMetadata";
 import { appProcess } from "./appProcess";
 import { autostart } from "./autostart";
@@ -47,8 +46,27 @@ import { windowPrefs } from "./windowPrefs";
 import { gpuAdapter } from "./gpuAdapter";
 import type { Platform } from "../contracts";
 
+// Load the native capture bindings with the first share. Once loaded, send
+// start and stop immediately so teardown precedes a subsequent capture.
+type DesktopCapture = typeof import("./desktopScreen");
+let captureBindings: DesktopCapture | undefined;
+let loadingCapture: Promise<DesktopCapture> | undefined;
+function withDesktopCapture<T>(use: (host: DesktopCapture) => Promise<T>): Promise<T> {
+  if (captureBindings) return use(captureBindings);
+  loadingCapture ??= import("./desktopScreen");
+  return loadingCapture.then((host) => {
+    captureBindings = host;
+    return use(host);
+  });
+}
+
 export const desktop: Platform = {
-  appAudio,
+  appAudio: {
+    available: () => withDesktopCapture((host) => host.appAudio.available()),
+    start: (label, surface) => withDesktopCapture((host) => host.appAudio.start(label, surface)),
+    stop: () => withDesktopCapture((host) => host.appAudio.stop()),
+  },
+  listShareSources: () => withDesktopCapture((host) => host.listShareSources()),
   appMetadata,
   appProcess,
   autostart,

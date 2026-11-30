@@ -33,13 +33,13 @@ export interface TileConfig {
   /** The person's display name, for control labels ("Otto stream volume").
    *  Falls back to the tile label. */
   readonly name?: string;
-  /** Your own screen share is sending audio too (the self-share cover). */
+  /** Your own screen share is sending audio too. */
   readonly hasAudio?: boolean;
 }
 
 /** What the grid reports back to its owner. */
 export interface VideoGridCallbacks {
-  /** Stop sharing, from the cover on your own screen-share preview. */
+  /** Stop sharing, from your own screen-share tile. */
   readonly onStopSharing?: () => void;
   /** Keep the app window's full-screen state in step with a tile's. In a
    *  Tauri window, HTML full screen may fill only the webview (WebView2), so

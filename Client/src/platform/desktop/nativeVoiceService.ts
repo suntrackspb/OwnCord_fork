@@ -154,6 +154,8 @@ export const nativeVoice: NativeVoice = {
     }),
   stopCameraPreview: () => invokeOrThrow<void>("native_voice_stop_camera_preview"),
   screenSources: () => invokeOrThrow<NativeVoiceScreenSources>("native_voice_screen_sources"),
+  screenPreview: (source) =>
+    invokeOrThrow<string | null>("native_voice_screen_preview", { source }),
   startScreen: (session, source, capture) =>
     invokeOrThrow<NativeVoiceScreenStarted>("native_voice_start_screen", {
       session,

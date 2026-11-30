@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { showScreenSharePicker } from "./ScreenSharePicker";
+import { createDeferred } from "../../../tests/helpers/deferred";
 import type { NativeVoiceScreenSource } from "../../platform/contracts/nativeVoice";
 
 // 120 fps is hidden for now (lib/voice/shareFps). Most tests here offer it so the
@@ -48,7 +49,105 @@ const openWithAudio = async () => {
   return { picking, root: await mounted() };
 };
 
+function openRefreshing(preview: (id: string) => Promise<string | null>) {
+  vi.useFakeTimers();
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 100, 80),
+  );
+  const picking = showScreenSharePicker({
+    sources: sources.map((source) => ({ ...source, thumbnail: null })),
+    portal: false,
+    desktopPicker: true,
+    preview,
+    defaultQuality: "medium",
+    defaultFps: 30,
+  });
+  return { picking, root: dialog()! };
+}
+
 describe("showScreenSharePicker", () => {
+  it("retries missing previews, updates visible images and keeps the last good frame", async () => {
+    const preview = vi
+      .fn<(id: string) => Promise<string | null>>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("frame1")
+      .mockRejectedValueOnce(new Error("capture unavailable"))
+      .mockResolvedValue("frame2");
+    const { picking, root } = openRefreshing(preview);
+    const thumb = root.querySelector(".ssp-thumb")!;
+    try {
+      expect(thumb.textContent).toContain("Loading");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(thumb.textContent).toContain("No preview");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(thumb.querySelector("img")?.getAttribute("src")).toBe("frame1");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(thumb.querySelector("img")?.getAttribute("src")).toBe("frame1");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(thumb.querySelector("img")?.getAttribute("src")).toBe("frame2");
+      expect(preview.mock.calls.flat()).not.toContain("screen:1");
+    } finally {
+      root.querySelector<HTMLButtonElement>(".btn-modal-cancel")!.click();
+      await picking;
+      vi.useRealTimers();
+    }
+  });
+
+  it("ignores in-flight previews after switching tabs or closing the dialog", async () => {
+    const app = createDeferred<string>();
+    const screen = createDeferred<string>();
+    const preview = vi.fn((id: string) => (id === "window:9" ? app.promise : screen.promise));
+    const { picking, root } = openRefreshing(preview);
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      const appThumb = root.querySelector(".ssp-thumb")!;
+      clickTab(root, "Screens");
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(preview.mock.calls).toEqual([["window:9"]]);
+      app.resolve("late app frame");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(appThumb.querySelector("img")).toBeNull();
+      expect(preview.mock.calls).toEqual([["window:9"], ["screen:1"]]);
+      const screenThumb = root.querySelector(".ssp-thumb")!;
+      clickGoLive(root);
+      await picking;
+      screen.resolve("late screen frame");
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(screenThumb.querySelector("img")).toBeNull();
+      expect(preview).toHaveBeenCalledTimes(2);
+    } finally {
+      root.querySelector<HTMLButtonElement>(".btn-modal-cancel")!.click();
+      vi.useRealTimers();
+    }
+  });
+
+  it("requires a new selection after a Windows source disappears and discards edits on Escape", async () => {
+    const options = {
+      sources,
+      portal: false,
+      desktopPicker: true,
+      sourceGone: true,
+      audioAvailable: true,
+      defaultQuality: "medium",
+      defaultFps: 60,
+      defaultAudio: false,
+    } as const;
+    const picking = showScreenSharePicker(options);
+    const root = await mounted();
+    expect(root.querySelector("[role=alert]")?.textContent).toContain("Choose another");
+    const go = root.querySelector<HTMLButtonElement>(".ssp-go")!;
+    expect(go.disabled).toBe(true);
+    expect(root.querySelector("[role=switch]")?.getAttribute("aria-checked")).toBe("false");
+    root.querySelector<HTMLButtonElement>("[role=radio]")!.click();
+    expect(go.disabled).toBe(false);
+    const quality = root.querySelector<HTMLSelectElement>(".ssp-select")!;
+    quality.value = "low";
+    quality.dispatchEvent(new Event("change"));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await expect(picking).resolves.toBeNull();
+    expect(options.defaultQuality).toBe("medium");
+  });
+
   afterEach(() => {
     document.body.replaceChildren();
     vi.restoreAllMocks();

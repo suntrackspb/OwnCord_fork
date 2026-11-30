@@ -109,6 +109,37 @@ function pickWith(audio: boolean | undefined): void {
 }
 
 describe("enableScreenshare app audio", () => {
+  it("publishes the Windows pick directly without requesting another display track", async () => {
+    const windows = await import("../../src/features/voice/desktopShare");
+    const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    const track = shareTrack(Track.Kind.Video) as import("livekit-client").LocalVideoTrack;
+    const pick = vi.spyOn(windows, "pickDesktopShare").mockResolvedValue({
+      track,
+      quality: "medium",
+      fps: 60,
+      appAudioOn: false,
+    });
+    try {
+      pickWith(false);
+      const r = rig();
+      const state: State = { manualScreenTracks: [] };
+      await enableScreenshare(state, r.deps);
+      expect(pick).toHaveBeenCalledOnce();
+      expect(createLocalScreenTracks).not.toHaveBeenCalled();
+      expect(state.manualScreenTracks).toEqual([track]);
+      expect(state).toMatchObject({ quality: "medium", fps: 60, appAudioOn: false });
+      expect(r.publishTrack).toHaveBeenCalledWith(
+        track,
+        expect.objectContaining({ source: Track.Source.ScreenShare }),
+      );
+    } finally {
+      pick.mockRestore();
+      ua.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shares the window's app sound as the share audio", async () => {
     pickWith(true);
     const h = handle();

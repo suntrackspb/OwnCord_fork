@@ -269,6 +269,9 @@ export function describeNativeVoiceSuite(
       };
       ctx.native.sharesScreenAs(sources, { capture: 2, width: 1920, height: 1080 }, "TR_screen");
       await expect(ctx.subject.screenSources()).resolves.toEqual(sources);
+      await expect(ctx.subject.screenPreview("screen:1")).resolves.toBe(
+        "data:image/png;base64,AA==",
+      );
       await expect(ctx.subject.startScreen(7, "screen:1", capture)).resolves.toEqual({
         capture: 2,
         width: 1920,
@@ -279,6 +282,7 @@ export function describeNativeVoiceSuite(
       await ctx.subject.stopScreen(7, 2);
       expect(ctx.native.commands()).toEqual([
         ["native_voice_screen_sources", undefined],
+        ["native_voice_screen_preview", { source: "screen:1" }],
         ["native_voice_start_screen", { session: 7, source: "screen:1", capture }],
         ["native_voice_publish_screen", { session: 7, capture: 2, options: publish }],
         ["native_voice_unpublish_screen", { session: 7, capture: 2 }],

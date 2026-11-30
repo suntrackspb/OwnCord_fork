@@ -25,7 +25,7 @@ import { drawSmallInFocus, leaveFocus } from "./tileFocus";
 export function createGridStreams(st: GridState, api: GridApi) {
   const menus = createGridMenus(st, api);
   const { tileMenuOptions, selfMenuOptions, applyVolume, onUserLocalMute } = menus;
-  const { buildTile, buildSelfCover } = createGridTileBuild(st, api, menus);
+  const { buildTile } = createGridTileBuild(st, api, menus);
   const { stateTiles, applySpeaking, applyUserAudioState, applyStreamViewers } =
     createGridBadges(st);
   /** Attach ended/mute/unmute listeners on the first video track to handle stale tiles. */
@@ -348,7 +348,6 @@ export function createGridStreams(st: GridState, api: GridApi) {
   return {
     setTrackMuted,
     attachTrackLifecycle,
-    buildSelfCover,
     addStream,
     tileMenuOptions,
     selfMenuOptions,

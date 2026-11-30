@@ -2,10 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { NativeVoiceScreenSources } from "../../../platform/contracts/nativeVoice";
 
 interface FakePickOptions {
+  readonly desktopPicker?: boolean;
   readonly sources: readonly unknown[];
   readonly portal: boolean;
   readonly sourceOnly?: boolean;
   readonly audioAvailable?: boolean;
+  readonly preview?: (id: string) => Promise<string | null>;
 }
 type FakePick = {
   source: string;
@@ -24,7 +26,12 @@ const host = vi.hoisted(
   }),
 );
 vi.mock("../../../platform/desktop", () => ({
-  desktop: { nativeVoice: { screenSources: () => Promise.resolve(host.sources) } },
+  desktop: {
+    nativeVoice: {
+      screenSources: () => Promise.resolve(host.sources),
+      screenPreview: (id: string) => Promise.resolve(id === "window:81" ? "terminal frame" : null),
+    },
+  },
 }));
 
 import {
@@ -85,6 +92,24 @@ describe("pickScreenSource", () => {
     });
   });
 
+  it("refreshes X11 previews on start and change, and delegates Wayland to the portal", async () => {
+    const offered: FakePickOptions[] = [];
+    host.pick = (opts) => {
+      offered.push(opts);
+      return null;
+    };
+    await pickScreenSource();
+    await pickChangeSource();
+    host.sources = { portal: true, sources: [], audio: false };
+    await pickScreenSource();
+    await expect(pickChangeSource()).resolves.toBe("portal");
+    expect(offered).toHaveLength(2);
+    expect(offered.every((request) => request.desktopPicker)).toBe(true);
+    await expect(offered[0]?.preview?.("window:81")).resolves.toBe("terminal frame");
+    await expect(offered[1]?.preview?.("screen:277")).resolves.toBeNull();
+    expect(offered.every((request) => !request.portal)).toBe(true);
+  });
+
   it("publishes a High pick at 120 fps without the lower layer", async () => {
     host.pick = () => ({ source: "screen:277", quality: "high", fps: 120 });
     await expect(pickScreenSource()).resolves.toMatchObject({
@@ -139,14 +164,20 @@ describe("pickScreenSource", () => {
     });
   });
 
-  it("shows only the quality step on Wayland and hands the portal the pick", async () => {
-    host.sources = { portal: true, sources: [], audio: false };
-    host.pick = (opts) => {
-      expect(opts.portal).toBe(true);
-      expect(opts.sources).toEqual([]);
-      return { source: "portal", quality: "medium", fps: 60 };
-    };
-    await expect(pickScreenSource()).resolves.toMatchObject({ source: "portal" });
+  it("opens only the Wayland portal at the saved quality, fps and sound preference", async () => {
+    host.sources = { portal: true, sources: [], audio: true };
+    const picker = vi.fn(() => null);
+    host.pick = picker;
+    savePref("screenShareAudio", false);
+    savePref("screenShareQuality", "high");
+    savePref("screenShareFps", 60);
+    await expect(pickScreenSource()).resolves.toMatchObject({
+      source: "portal",
+      quality: "high",
+      fps: 60,
+      audio: false,
+    });
+    expect(picker).not.toHaveBeenCalled();
   });
 
   it("resolves null when the dialog is dismissed", async () => {

@@ -106,9 +106,16 @@ mod window_activation;
 mod window_prefs;
 // Command set exists on every target (unavailable off Windows); only the
 // Win32 capture inside is `cfg(windows)`.
+#[cfg(target_os = "macos")]
+#[path = "mac_screen/mod.rs"]
+mod desktop_screen;
 mod windows_app_audio;
 #[cfg(windows)]
 mod windows_media;
+#[cfg(windows)]
+mod windows_screen;
+#[cfg(windows)]
+use windows_screen as desktop_screen;
 #[cfg(windows)]
 mod windows_share_bar;
 mod ws_proxy;
@@ -426,6 +433,14 @@ pub fn run() {
             game_activity::list_running_programs,
             media_activity::detect_media,
             windows_app_audio::app_audio_available,
+            #[cfg(any(windows, target_os = "macos"))]
+            desktop_screen::desktop_screen_list,
+            #[cfg(any(windows, target_os = "macos"))]
+            desktop_screen::desktop_screen_preview,
+            #[cfg(any(windows, target_os = "macos"))]
+            desktop_screen::desktop_screen_open,
+            #[cfg(any(windows, target_os = "macos"))]
+            desktop_screen::desktop_screen_frame,
             windows_app_audio::start_app_audio,
             windows_app_audio::stop_app_audio,
             windows_app_audio::music::list_audio_apps,
@@ -518,6 +533,8 @@ pub fn run() {
             native_voice::native_voice_stop_mic_test,
             #[cfg(target_os = "linux")]
             native_voice::native_voice_screen_sources,
+            #[cfg(target_os = "linux")]
+            native_voice::native_voice_screen_preview,
             #[cfg(target_os = "linux")]
             native_voice::native_voice_start_screen,
             #[cfg(target_os = "linux")]

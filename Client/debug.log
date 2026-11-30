@@ -1,0 +1,2 @@
+[1130/221801.135:WARNING:services\audio\sync_reader.cc:168] ASR: No room in socket buffer.: Идет закрытие канала. (0xE8)
+[1130/221801.235:WARNING:services\audio\sync_reader.cc:168] ASR: No room in socket buffer.: Идет закрытие канала. (0xE8)

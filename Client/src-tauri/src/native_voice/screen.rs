@@ -6,8 +6,8 @@
 //!   portal's own dialog is the picker and the consent (never bypassed), and
 //!   it appears when a `Portal` capture starts. [`list_sources`] reports
 //!   `portal: true` so the webview skips its own picker.
-//! - **X11**: [`list_sources`] enumerates screens and windows, each with a
-//!   thumbnail of what would be shared, for the webview's picker.
+//! - **X11**: [`list_sources`] enumerates screens and windows. The picker
+//!   requests [`thumbnail`] for visible cards while it is open.
 //!
 //! A capture runs on its own thread, polling the capturer at the requested
 //! frame rate. It reports its first frame (or the cancel/failure) through the
@@ -31,8 +31,7 @@ use std::time::{Duration, Instant};
 use crate::sync::lock;
 use base64::Engine;
 use livekit::webrtc::desktop_capturer::{
-    CaptureError, CaptureSource, DesktopCaptureSourceType, DesktopCapturer, DesktopCapturerOptions,
-    DesktopFrame,
+    CaptureError, DesktopCaptureSourceType, DesktopCapturer, DesktopCapturerOptions, DesktopFrame,
 };
 use livekit::webrtc::native::yuv_helper;
 use livekit::webrtc::prelude::{I420Buffer, VideoBuffer, VideoFrame, VideoRotation};
@@ -149,8 +148,7 @@ pub struct Sources {
     pub audio: bool,
 }
 
-/// Enumerate what can be shared. Blocking: one capture per source for its
-/// thumbnail.
+/// Enumerate what can be shared without opening any capture sessions.
 pub fn list_sources() -> Sources {
     if under_wayland() {
         return Sources {
@@ -180,7 +178,7 @@ pub fn list_sources() -> Sources {
                 refresh_hz: (kind == "screen")
                     .then(|| rates.get(&source.id()).copied())
                     .flatten(),
-                thumbnail: thumbnail(ty, source),
+                thumbnail: None,
             });
         }
     }
@@ -577,8 +575,20 @@ mod x11_window_pid {
     }
 }
 
-fn thumbnail(ty: DesktopCaptureSourceType, source: CaptureSource) -> Option<String> {
+pub fn thumbnail(target: Target) -> Option<String> {
+    if under_wayland() {
+        return None;
+    }
+    let (ty, id) = match target {
+        Target::Screen(id) => (DesktopCaptureSourceType::Screen, id),
+        Target::Window(id) => (DesktopCaptureSourceType::Window, id),
+        _ => return None,
+    };
     let mut capturer = capturer(ty)?;
+    let source = capturer
+        .get_source_list()
+        .into_iter()
+        .find(|s| s.id() == id)?;
     let slot = Arc::new(Mutex::new(None));
     let out = slot.clone();
     // X11 capturers call back synchronously inside `capture_frame`.
@@ -1426,22 +1436,13 @@ mod tests {
         let before = fds();
         let sources = list_sources();
         assert!(!sources.portal);
-        for s in &sources.sources {
-            println!(
-                "{} {:?} thumbnail={}",
-                s.id,
-                s.title,
-                s.thumbnail.as_ref().map_or(0, String::len)
-            );
-        }
         let screen = sources
             .sources
             .iter()
             .find(|s| s.kind == "screen")
             .expect("a screen");
-        assert!(screen
-            .thumbnail
-            .as_ref()
+        assert!(screen.thumbnail.is_none());
+        assert!(thumbnail(Target::parse(&screen.id).unwrap())
             .is_some_and(|t| t.starts_with("data:image/png;base64,iVBOR")));
         let rt = tokio::runtime::Builder::new_current_thread()
             .build()

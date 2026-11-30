@@ -53,6 +53,42 @@ describe("the voice widget in the status bar", () => {
     widget.mount(slot);
   }
 
+  it("keeps the encryption warning next to the sidebar status and restores the compact layout", () => {
+    bar.classList.add("deck-sidebar-status");
+    mount();
+    const badge = bar.querySelector<HTMLElement>(".vw-secured")!;
+    expect(badge.previousElementSibling).toBe(bar.querySelector(".vw-connected"));
+    expect(badge.textContent).toBe("Secured");
+    voiceStore.setState((prev) => ({ ...prev, encryptionDegraded: true }));
+    voiceStore.flush();
+    expect(badge.textContent).toBe("Unsecured");
+    expect(badge.querySelector(".sr-only")?.textContent).toBe("Unsecured");
+    expect(badge.classList.contains("vw-secured--degraded")).toBe(true);
+    expect(badge.querySelector("svg")).not.toBeNull();
+
+    bar.classList.remove("deck-sidebar-status");
+    window.dispatchEvent(new Event("resize"));
+    expect(badge.parentElement).toBe(bar.querySelector(".vw-header-sub"));
+    expect(badge.querySelector(".sr-only")).toBeNull();
+    expect(badge.nextElementSibling).toBe(bar.querySelector(".vw-signal"));
+    expect(bar.querySelector(".vw-ns")?.parentElement).toBe(badge.parentElement);
+  });
+
+  it("closes sidebar statistics on leaving and starts the next call collapsed", () => {
+    bar.classList.add("deck-sidebar-status");
+    mount();
+    const ping = bar.querySelector<HTMLButtonElement>(".vw-signal")!;
+    const stats = bar.querySelector(".vw-stats")!;
+    ping.click();
+    expect(stats.classList.contains("visible")).toBe(true);
+    voiceStore.setState((prev) => ({ ...prev, currentChannelId: null }));
+    voiceStore.flush();
+    voiceStore.setState((prev) => ({ ...prev, currentChannelId: 2 }));
+    voiceStore.flush();
+    expect(stats.classList.contains("visible")).toBe(false);
+    expect(ping.getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("a degraded call keeps vw-secured--degraded on the chip in the bar", () => {
     voiceStore.setState((prev) => ({ ...prev, encryptionDegraded: true }));
     mount();

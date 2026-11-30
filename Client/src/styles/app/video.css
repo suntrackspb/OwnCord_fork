@@ -337,7 +337,7 @@ video[hidden] + .video-surface {
   position: absolute;
   left: 8px;
   bottom: 8px;
-  /* Above the self-share cover and the stopped card: whose tile it is. */
+  /* Keep the name visible above the stopped card. */
   z-index: 3;
   display: flex;
   align-items: center;
@@ -617,45 +617,10 @@ video[hidden] + .video-surface {
     transition: none;
   }
 }
-/* Your own screen share: what is going out, never a hall of mirrors. */
-.video-self-cover {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px;
-  background: var(--scrim-strong);
-  color: var(--on-fill);
-  text-align: center;
-  pointer-events: none;
-}
-.video-self-title {
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-}
-.video-self-detail {
-  font-size: var(--font-size-xs);
-}
-.video-self-stats {
-  font-size: var(--font-size-xs);
-  opacity: 0.8;
-}
-.video-self-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
+.video-live[title] {
   pointer-events: auto;
 }
-.video-self-actions button {
-  padding: 4px 12px;
-  font-size: var(--font-size-xs);
-}
-.video-cell--stopped .video-self-cover {
+.video-cell--stopped [data-tile-control="hide-preview"] {
   display: none;
 }
 

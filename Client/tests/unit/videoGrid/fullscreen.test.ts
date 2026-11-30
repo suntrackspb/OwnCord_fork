@@ -258,16 +258,18 @@ describe("VideoGrid", () => {
           audioUserId: 1,
           isScreenshare: true,
         });
-        const detail = () => cell(1 + 1_000_000).querySelector(".video-self-detail")!.textContent;
-        const sender = () => cell(1 + 1_000_000).querySelector<HTMLElement>(".video-self-stats")!;
-        // 1080p, not 1,080p; and never the requested 120 before a measurement.
-        expect(detail()).toBe("1080p · No audio");
-        expect(sender().hidden).toBe(true);
+        const self = cell(1 + 1_000_000);
+        const live = self.querySelector<HTMLElement>(".video-live")!;
+        control(1 + 1_000_000, "fullscreen").click();
+        await Promise.resolve();
+        expect(fsApi.requestFullscreen.mock.contexts[0]).toBe(self);
+        expect(self.querySelector("video")!.srcObject).toBe(stream);
+        expect(self.querySelector(".video-self-cover")).toBeNull();
+        expect(live.title).toBe("1080p · No audio");
 
         getLocalShareStats.mockResolvedValue({ sentFps: 58.4 });
         await vi.advanceTimersByTimeAsync(2000);
-        expect(detail()).toBe("1080p · 58 fps · No audio");
-        expect(sender().hidden).toBe(true);
+        expect(live.title).toBe("1080p · 58 fps · No audio");
 
         // M-1: why the share sends what it does.
         getLocalShareStats.mockResolvedValue({
@@ -278,9 +280,11 @@ describe("VideoGrid", () => {
           encoder: "libvpx",
         });
         await vi.advanceTimersByTimeAsync(2000);
-        expect(detail()).toBe("1080p · 61 fps · No audio");
-        expect(sender().hidden).toBe(false);
-        expect(sender().textContent).toBe("Capture 120 fps · Limited by CPU · VP8 · libvpx");
+        expect(live.title).toBe(
+          "1080p · 61 fps · No audio\nCapture 120 fps · Limited by CPU · VP8 · libvpx",
+        );
+        expect(self.textContent).not.toContain("libvpx");
+        expect(control(1 + 1_000_000, "select").getAttribute("aria-description")).toBe(live.title);
 
         // Each simulcast layer gets its own line in the tooltip.
         getLocalShareStats.mockResolvedValue({
@@ -293,20 +297,18 @@ describe("VideoGrid", () => {
           ],
         });
         await vi.advanceTimersByTimeAsync(2000);
-        expect(sender().textContent).toBe("Capture set to 60 fps");
-        expect(sender().title).toBe("1080p · 24 fps\n720p paused");
+        expect(live.title).toBe(
+          "1080p · 24 fps · No audio\nCapture set to 60 fps\n1080p · 24 fps\n720p paused",
+        );
 
         getLocalShareStats.mockResolvedValue({ sentFps: 117, limitation: "none" });
         await vi.advanceTimersByTimeAsync(2000);
-        expect(sender().title).toBe("");
-        expect(detail()).toBe("1080p · 117 fps · No audio");
-        expect(sender().textContent).toBe("Not limited");
+        expect(live.title).toBe("1080p · 117 fps · No audio\nNot limited");
 
         // A share with no sender stats (the Linux native share) says so.
         getLocalShareStats.mockResolvedValue(null);
         await vi.advanceTimersByTimeAsync(2000);
-        expect(detail()).toBe("1080p · No audio");
-        expect(sender().textContent).toBe("Encoder details not available");
+        expect(live.title).toBe("1080p · No audio\nEncoder details not available");
 
         // The poll goes with the tile.
         grid.removeStream(1 + 1_000_000);

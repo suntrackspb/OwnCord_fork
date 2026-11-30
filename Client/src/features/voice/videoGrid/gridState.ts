@@ -169,12 +169,6 @@ export interface GridApi {
   setStopped(tileId: number, stopped: boolean, moveFocus?: boolean): void;
   watch(tileId: number): void;
   attachTrackLifecycle(userId: number, stream: MediaStream): void;
-  buildSelfCover(
-    tileId: number,
-    stream: MediaStream,
-    hasAudio: boolean,
-    signal: AbortSignal,
-  ): HTMLDivElement;
   addStream(
     userId: number,
     username: string,

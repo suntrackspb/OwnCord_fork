@@ -22,6 +22,7 @@ export function buildAudioSwitch(
     label: t("picker.shareAudio"),
     hint: t("picker.shareAudioHint"),
   },
+  initial = true,
 ): HTMLElement {
   const wrap = createElement("div", { class: "ssp-opt" });
   const row = createElement("div", { class: "ssp-opt-row" });
@@ -29,10 +30,10 @@ export function buildAudioSwitch(
     createElement("div", { class: "ssp-opt-label", id: "ssp-audio-label" }, copy.label),
   );
   const toggle = createElement("div", {
-    class: "toggle on",
+    class: initial ? "toggle on" : "toggle",
     role: "switch",
     tabindex: "0",
-    "aria-checked": "true",
+    "aria-checked": String(initial),
     "aria-labelledby": "ssp-audio-label",
     "aria-describedby": "ssp-audio-hint",
     "data-testid": "ssp-share-audio",

@@ -621,6 +621,47 @@ describe("disableScreenshare", () => {
 describe("enableScreenshare quality step", () => {
   afterEach(() => setScreenSourcePicker(null));
 
+  it("handles denied Mac permission and opens only the OwnCord picker on retry", async () => {
+    const ua = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X)");
+    const invoke = vi
+      .fn()
+      .mockRejectedValueOnce("permission")
+      .mockResolvedValueOnce({
+        rid: 1,
+        audio: true,
+        format: "jpeg-pcm",
+        sources: [{ id: "0", kind: "window", title: "Editor", thumbnail: null, audioLabel: "" }],
+      });
+    vi.stubGlobal("__TAURI_INTERNALS__", { invoke });
+    try {
+      const picker = vi.fn().mockResolvedValue(null);
+      setScreenSourcePicker(picker);
+      const rig = fakeRoom();
+      const deps = fakeDeps(rig.room);
+      await enableScreenshare({ manualScreenTracks: [] }, deps);
+      expectConsole("error", /Failed to enable screenshare/);
+      expect(deps.onError).toHaveBeenCalledWith(SCREEN_BLOCKED);
+      expect(voiceStore.getState().localScreenshare).toBe(false);
+      expect(picker).not.toHaveBeenCalled();
+      await enableScreenshare({ manualScreenTracks: [] }, deps);
+      expect(picker).toHaveBeenCalledWith(
+        expect.objectContaining({ desktopPicker: true, preview: expect.any(Function) }),
+      );
+      expect(createLocalScreenTracks).not.toHaveBeenCalled();
+      expect(rig.publishTrack).not.toHaveBeenCalled();
+      expect(invoke.mock.calls.map(([name]) => name)).toEqual([
+        "desktop_screen_list",
+        "desktop_screen_list",
+        "plugin:resources|close",
+      ]);
+    } finally {
+      ua.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("captures and publishes at the quality and fps picked before the OS picker", async () => {
     const picker = vi.fn().mockResolvedValue({ source: "os", quality: "high", fps: 60 });
     setScreenSourcePicker(picker);

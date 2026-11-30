@@ -17,18 +17,24 @@ import base from "../../stryker.config.mjs";
 // this object, so adding a shard here adds a matrix job.
 export const shards = {
   "livekit-1": ["src/features/voice/videoGrid/packLayout.ts"],
-  "livekit-2": ["src/lib/prefs/serverRailLayout.ts"],
+  "livekit-2": [
+    "src/lib/prefs/serverRailLayout.ts",
+    "src/features/voice/screenShareSources.ts",
+    "src/features/voice/screenSharePreviews.ts",
+  ],
   "livekit-3": [
     "src/features/voice/cameraSwitch.ts",
     "src/features/voice/e2eeWorker.ts",
     "src/features/voice/videoGrid/gridCards.ts",
     "src/features/voice/livekitReconnect.ts",
     "src/lib/voice/videoSurface.ts",
+    "src/lib/voice/desktopShareSource.ts",
   ],
   "livekit-4": [
     "src/features/voice/localVoiceRestore.ts",
     "src/features/voice/native/nativeCameraTrack.ts",
     "src/features/voice/native/screenPicker.ts",
+    "src/features/voice/desktopShare.ts",
     "src/features/voice/native/videoCodecs.ts",
     "src/features/voice/screenshareChange.ts",
     "src/lib/voice/videoBudget.ts",
@@ -81,6 +87,9 @@ export const shards = {
     "src/features/voice/native/nativePttGate.ts",
     "src/features/voice/routeSlot.ts",
     "src/features/voice/screenTrackEnable.ts",
+    "src/features/voice/windowsShareTrack.ts",
+    "src/features/voice/macShareTrack.ts",
+    "src/features/voice/desktopShareHost.ts",
     "src/features/voice/sessionShare.ts",
   ],
   "livekit-11": [

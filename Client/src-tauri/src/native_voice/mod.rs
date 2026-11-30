@@ -1068,11 +1068,19 @@ pub async fn native_voice_stop_camera_preview(
     Ok(())
 }
 
-/// What can be shared: screens and windows with thumbnails on X11, or
+/// What can be shared: screens and windows on X11, or
 /// `portal: true` on Wayland, where the desktop portal's dialog picks.
 #[tauri::command]
 pub async fn native_voice_screen_sources() -> Result<screen::Sources, String> {
     tauri::async_runtime::spawn_blocking(screen::list_sources)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn native_voice_screen_preview(source: String) -> Result<Option<String>, String> {
+    let target = screen::Target::parse(&source)?;
+    tauri::async_runtime::spawn_blocking(move || screen::thumbnail(target))
         .await
         .map_err(|e| e.to_string())
 }

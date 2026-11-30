@@ -718,7 +718,7 @@ describe("VideoGrid", () => {
       expect(scaleOf(tile(2))).toBe(1);
     });
 
-    it("your own screen share, which shows its cover, does not zoom", () => {
+    it("zooms your own live screen preview and resets it when hidden", () => {
       grid.addStream(
         1,
         "Your screen",
@@ -726,6 +726,8 @@ describe("VideoGrid", () => {
         makeTileConfig({ isSelf: true, isScreenshare: true }),
       );
       zoomIn(tile(1));
+      expect(scaleOf(tile(1))).toBeGreaterThan(1);
+      tile(1).querySelector<HTMLButtonElement>("[data-tile-control='hide-preview']")!.click();
       expect(scaleOf(tile(1))).toBe(1);
     });
 

@@ -619,7 +619,7 @@ pub async fn start_app_audio(
     label: String,
     surface: String,
 ) -> Result<StartedAppAudio, String> {
-    if surface != "window" {
+    if surface != "window" && surface != "monitor" {
         return Err("not_window".into());
     }
     if !platform::available() {
@@ -627,7 +627,13 @@ pub async fn start_app_audio(
     }
     let url = start_in_slot(
         state.slot(),
-        move || platform::resolve_pid(&label),
+        move || {
+            if surface == "monitor" {
+                Ok(std::process::id())
+            } else {
+                platform::resolve_pid(&label)
+            }
+        },
         platform::spawn_capture,
     )
     .await?;

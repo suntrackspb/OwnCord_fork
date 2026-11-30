@@ -304,6 +304,7 @@ describe("browser platform registry", () => {
       () => v.startCameraPreview("c", cap),
       () => v.stopCameraPreview(),
       () => v.screenSources(),
+      () => v.screenPreview("screen:1"),
       () => v.startScreen(1, "s", cap),
       () => v.publishScreen(1, 1, publish),
       () => v.unpublishScreen(1, 1),

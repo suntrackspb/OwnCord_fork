@@ -328,39 +328,47 @@ describe("VideoGrid", () => {
       expect(cell(SCREEN).querySelector("video")!.hidden).toBe(false);
     });
 
-    it("covers your own screen share with what is going out, Stop sharing and Hide preview", () => {
+    it("shows your own live picture immediately and after restoring its preview", () => {
       const onStopSharing = vi.fn();
-      grid.setCallbacks({ onStopSharing });
-      grid.addStream(1 + 1_000_000, "Your Screen", fakeStream(), {
+      const setStreamWatched = vi.fn();
+      grid.setCallbacks({ onStopSharing, setStreamWatched });
+      const stream = fakeStream();
+      grid.addStream(1 + 1_000_000, "Your Screen", stream, {
         isSelf: true,
         audioUserId: 1,
         isScreenshare: true,
       });
       const self = cell(1 + 1_000_000);
-      const cover = self.querySelector<HTMLElement>(".video-self-cover")!;
-      expect(cover).not.toBeNull();
-      expect(cover.textContent).toContain("You're sharing your screen");
-      // No volume or stop-watching controls on your own preview.
+      const video = self.querySelector("video")!;
+      const nav = self.querySelector(".video-tile-nav")!;
+      expect(video.srcObject).toBe(stream);
+      expect(video.hidden).toBe(false);
+      expect(self.querySelector(".video-self-cover")).toBeNull();
       expect(self.querySelector(".tile-volume-slider")).toBeNull();
 
-      cover.querySelector<HTMLButtonElement>("[data-tile-control='stop-sharing']")!.click();
-      expect(onStopSharing).toHaveBeenCalledTimes(1);
-
-      cover.querySelector<HTMLButtonElement>("[data-tile-control='hide-preview']")!.click();
-      expect(self.classList.contains("video-cell--stopped")).toBe(true);
+      nav.querySelector<HTMLButtonElement>("[data-tile-control='hide-preview']")!.click();
+      expect(video.hidden).toBe(true);
       const show = self.querySelector<HTMLButtonElement>("[data-tile-control='watch']")!;
       expect(show.textContent).toBe("Show preview");
+      show.click();
+      expect(video.hidden).toBe(false);
+      expect(video.srcObject).toBe(stream);
+      expect(self.querySelector(".video-self-cover, .video-stopped")).toBeNull();
+      expect(setStreamWatched).not.toHaveBeenCalled();
+      expect(onStopSharing).not.toHaveBeenCalled();
+      nav.querySelector<HTMLButtonElement>("[data-tile-control='stop-sharing']")!.click();
+      expect(onStopSharing).toHaveBeenCalledTimes(1);
     });
 
     it("says whether your screen share is sending audio", () => {
       const self = { isSelf: true, audioUserId: 1, isScreenshare: true };
       grid.addStream(1 + 1_000_000, "Your Screen", fakeStream(), { ...self, hasAudio: true });
-      expect(cell(1 + 1_000_000).querySelector(".video-self-detail")!.textContent).toBe(
+      expect(cell(1 + 1_000_000).querySelector<HTMLElement>(".video-live")!.title).toBe(
         "With audio",
       );
       grid.removeStream(1 + 1_000_000);
       grid.addStream(1 + 1_000_000, "Your Screen", fakeStream(), self);
-      expect(cell(1 + 1_000_000).querySelector(".video-self-detail")!.textContent).toBe("No audio");
+      expect(cell(1 + 1_000_000).querySelector<HTMLElement>(".video-live")!.title).toBe("No audio");
     });
 
     it("hands focus to Back to grid when a tile opens, and back to the tile after", () => {

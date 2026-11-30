@@ -26,6 +26,16 @@
   gap: 6px;
   min-width: 0;
 }
+.vw-connected,
+.vw-channel,
+.vw-stat-rate,
+.vw-stat-packets,
+.vw-listening__title,
+.deck-sidebar-status .vw-stream-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* The header is read text, so it uses the qualified --text-* status tokens,
    not the --green/--yellow/--red fills (which miss Q1's 4.5:1 on the widget's
    --bg-secondary: --green reads 4.34:1, --red 3.66:1). */
@@ -34,9 +44,6 @@
   color: var(--text-positive);
   font-size: var(--font-size-sm);
   font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 /* In-progress lifecycle states use amber; the call is not yet secured/live.
    So does a call a phone call holds (the Android app). */
@@ -77,9 +84,6 @@
 .vw-channel {
   min-width: 0;
   color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 /* Frozen while the WS socket is down: controls are visibly non-interactive. */
 .vw-controls--frozen button:disabled {
@@ -95,17 +99,20 @@
   gap: 4px;
   padding: 4px 4px 0;
 }
+.vw-controls button,
+.vw-header > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--space-8);
+  border-radius: var(--radius-sm);
+}
 .vw-controls button {
   flex: 1;
-  height: 32px;
-  border-radius: var(--radius-sm);
   background: var(--bg-active);
   color: var(--text-muted);
   font-size: var(--font-size-md);
   transition: all 0.1s;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 .vw-controls button:hover {
   background: var(--bg-hover);
@@ -118,11 +125,13 @@
   background: color-mix(in srgb, var(--red) 20%, transparent);
   color: var(--text-danger);
 }
-.vw-controls button.disconnect {
+.vw-controls button.disconnect,
+.vw-header .disconnect {
   background: transparent;
   color: var(--text-danger);
 }
-.vw-controls button.disconnect:hover {
+.vw-controls button.disconnect:hover,
+.vw-header .disconnect:hover {
   background: color-mix(in srgb, var(--red) 15%, transparent);
 }
 .vw-grant-mic {
@@ -188,26 +197,19 @@ select[hidden] + .vw-stream-stop {
 }
 .deck-sidebar-status .vw-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) repeat(2, var(--space-8));
+  align-items: center;
 }
-.deck-sidebar-status .vw-header-sub {
-  grid-column: 1;
+.deck-sidebar-status .vw-secured {
+  padding: 0;
+  background: transparent;
 }
-.deck-sidebar-status .vw-header > .disconnect {
-  grid-area: 1 / 2 / 3 / 3;
-  align-self: center;
-  display: grid;
-  place-items: center;
-  width: var(--space-8);
-  height: var(--space-8);
-  border-radius: var(--radius-sm);
-  color: var(--text-danger);
-}
-.deck-sidebar-status .vw-header > .disconnect:hover {
-  background: color-mix(in srgb, var(--red) 15%, transparent);
-}
-.deck-sidebar-status .vw-stats > .vw-ns {
-  align-self: end;
+.deck-sidebar-status .vw-stats {
+  position: absolute;
+  inset: auto var(--space-1) 100%;
+  z-index: 1;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
 }
 .deck-sidebar-status .voice-widget .vw-stream-card {
   display: grid;
@@ -215,11 +217,6 @@ select[hidden] + .vw-stream-stop {
   align-items: center;
   gap: var(--space-1);
   margin-bottom: var(--space-1);
-}
-.deck-sidebar-status .vw-stream-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .deck-sidebar-status .vw-stream-card > div:last-child {
   display: contents;
@@ -290,6 +287,9 @@ select[hidden] + .vw-stream-stop {
   padding: 8px;
   background: var(--bg-tertiary);
   border-radius: var(--radius-md);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
   display: none;
 }
 .vw-stats.visible {
@@ -314,7 +314,6 @@ select[hidden] + .vw-stream-stop {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--text-muted);
   font-size: var(--font-size-xxs);
   font-weight: 700;
   letter-spacing: 0.4px;
@@ -329,8 +328,6 @@ select[hidden] + .vw-stream-stop {
 }
 .vw-stat-rate {
   margin-top: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--header-primary);
   font-size: var(--font-size-md);
   font-weight: 700;
@@ -342,21 +339,11 @@ select[hidden] + .vw-stream-stop {
   color: var(--text-muted);
   font-weight: 500;
 }
-.vw-stat-packets {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 .vw-stats-footer {
   display: flex;
   justify-content: space-between;
   gap: 8px;
   padding: 0 2px;
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
   white-space: nowrap;
 }
 .vw-stats-totals {
@@ -369,9 +356,6 @@ select[hidden] + .vw-stream-stop {
   align-items: baseline;
   gap: 2px;
   min-width: 0;
-}
-.vw-stat-arrow {
-  color: var(--text-muted);
 }
 
 @media (pointer: coarse) {
@@ -404,12 +388,9 @@ select[hidden] + .vw-stream-stop {
   min-width: 0;
 }
 .vw-listening__title {
-  overflow: hidden;
   color: var(--text-normal);
   font-size: var(--font-size-sm);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .vw-listening__level {
   color: var(--text-muted);

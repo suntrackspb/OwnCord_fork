@@ -3,8 +3,8 @@
 // enumeration (`NativeVoice.screenSources`): screens and windows, each shown
 // with a thumbnail of what would be shared, so the user sees it before
 // sharing starts. On Wayland the host cannot enumerate anything — the
-// desktop portal's dialog is the picker (and the consent) — so the dialog
-// shows only the quality step and hands "portal" to the host.
+// desktop portal's dialog is the picker (and the consent). It opens directly
+// with the user's saved sharing preferences.
 //
 // The dialog itself lives in the UI layer (`features/voice/ScreenSharePicker.ts`).
 // This module is a lower layer and must not import a component, so
@@ -14,6 +14,7 @@
 // settings, so the per-share quality the user picked drives both. With no
 // picker registered (a headless run) a share resolves to null, i.e. cancelled.
 import { desktop } from "../../../platform/desktop";
+import { loadPref } from "../../../lib/prefs/preferences";
 import {
   getEffectiveScreenShareFps,
   getScreenShareCaptureOptions,
@@ -98,13 +99,26 @@ export async function pickScreenSource(): Promise<ScreenSharePick | null> {
   const showPicker = getScreenSourcePicker();
   if (showPicker === null) return null;
   const listed = await desktop.nativeVoice.screenSources();
-  const pick = await showPicker({
-    sources: listed.sources,
-    portal: listed.portal,
-    audioAvailable: listed.audio,
-    defaultQuality: getScreenShareQuality(),
-    defaultFps: getScreenShareFps(),
-  });
+  const quality = getScreenShareQuality();
+  const fps = getScreenShareFps();
+  const audio = loadPref("screenShareAudio", true) === true;
+  const pick = listed.portal
+    ? {
+        source: "portal",
+        quality,
+        fps: Math.min(fps, 60),
+        audio: listed.audio && audio,
+      }
+    : await showPicker({
+        sources: listed.sources,
+        portal: false,
+        desktopPicker: true,
+        preview: desktop.nativeVoice.screenPreview,
+        audioAvailable: listed.audio,
+        defaultAudio: audio,
+        defaultQuality: quality,
+        defaultFps: fps,
+      });
   if (pick === null) return null;
   lastPick = {
     source: pick.source,
@@ -129,6 +143,8 @@ export async function pickChangeSource(): Promise<string | null> {
     const pick = await showPicker({
       sources: listed.sources,
       portal: false,
+      desktopPicker: true,
+      preview: desktop.nativeVoice.screenPreview,
       sourceOnly: true,
       defaultQuality: getScreenShareQuality(),
       defaultFps: getScreenShareFps(),

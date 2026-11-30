@@ -320,9 +320,10 @@ export interface NativeVoice {
   ): Promise<NativeVoiceCameraPreview>;
   /** Stop the out-of-call camera preview. */
   stopCameraPreview(): Promise<void>;
-  /** What can be shared, with thumbnails; enumerating is slow (one capture
-   *  per source). */
+  /** Enumerate source metadata, or delegate to the Wayland portal. */
   screenSources(): Promise<NativeVoiceScreenSources>;
+  /** One local thumbnail of a listed X11 window or monitor. */
+  screenPreview(source: string): Promise<string | null>;
   /** Start capturing `source` (replacing any running capture) and resolve
    *  once its first frame arrives — on Wayland after the portal dialog
    *  completes; a portal capture that ends before its first frame rejects

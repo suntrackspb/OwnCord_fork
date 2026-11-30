@@ -1,28 +1,10 @@
 /**
  * ScreenSharePicker — the "ask before you share" dialog (design state 12).
  *
- * Replaces the minimal `features/voice/native/screenPicker.ts` modal with one
- * OwnCord-styled dialog: Screens/Applications tabs with a live thumbnail per
- * source, a stream-quality override and Go Live. Nothing is
- * captured before Go Live — the host's `startScreen` runs only after this
- * resolves (the caller owns that step).
- *
- * Wayland has no enumerable sources: the system portal owns the source choice
- * and the consent, so `portal: true` shows only the Quality step and
- * resolves `"portal"` for the host to hand to the portal.
- *
- * Linux native capture shares other applications' sound when the host can
- * capture it (`audioAvailable`): the Audio option is then a Share audio switch,
- * on by default as on Windows. Without a PulseAudio-protocol sound server it
- * is a note instead of a switch that would do nothing.
- *
- * On the web path (Windows) the OS picker owns the source and the audio
- * switch, so `osPicker: true` shows only the Quality step and resolves
- * `"os"`; the caller opens the OS picker after it. On Windows, when the host
- * can capture one app's sound (`appAudioAvailable`), the step also has a
- * "Share the app's sound" switch (on by default, like Linux's Share audio):
- * a shared window then carries its app's sound, which Chromium's picker never
- * offers for a window.
+ * Windows, macOS with ScreenCaptureKit and Linux/X11 share the same source
+ * grid and settings. The host supplies local thumbnails until Go Live.
+ * Wayland opens the system portal directly with saved preferences. The web
+ * client keeps its quality step before the browser's getDisplayMedia picker.
  *
  * Built on `createModal`, so it carries the shared dialog contract (role,
  * modal, focus trap, Escape, focus restore). All copy lives in the `voice`
@@ -40,6 +22,7 @@ import type { NativeVoiceScreenSource } from "../../platform/contracts/nativeVoi
 import { voiceText as t } from "../../i18n/voice";
 import { desktop } from "../../platform/desktop";
 import { getEffectiveScreenShareFps, type StreamQuality } from "./screenShare";
+import { mountSourceGrid } from "./screenShareSources";
 import { SHARE_FPS_OPTIONS } from "@lib/voice/shareFps";
 import { buildAudioNote, buildAudioSwitch } from "./screenSharePickerAudio";
 
@@ -53,6 +36,10 @@ export interface ScreenSharePick {
 }
 
 export interface ScreenSharePickerOptions {
+  readonly desktopPicker?: boolean;
+  readonly sourceGone?: boolean;
+  readonly preview?: (sourceId: string) => Promise<string | null>;
+  readonly defaultAudio?: boolean;
   /** Enumerated sources. Empty on Wayland, where the portal picks. */
   readonly sources: readonly NativeVoiceScreenSource[];
   /** True on Wayland: the portal owns the source choice and the consent. */
@@ -107,7 +94,9 @@ function openPicker(
       { value: "source", label: t("picker.quality.source") },
     ];
 
-    const content = createElement("div", { class: "screen-share-picker" });
+    const content = createElement("div", {
+      class: opts.desktopPicker ? "screen-share-picker ssp-desktop" : "screen-share-picker",
+    });
 
     const header = createElement("div", { class: "modal-header" });
     header.appendChild(createElement("h3", { id: "screen-share-picker-title" }, t("picker.title")));
@@ -118,7 +107,8 @@ function openPicker(
     let selectedFps: number = opts.defaultFps;
     /** Re-applies the frame-rate gates; set once the Quality step is built. */
     let syncFpsGates: (() => void) | null = null;
-    let selectedAudio = true;
+    let selectedAudio = opts.defaultAudio ?? true;
+    let disposeSources: (() => void) | undefined;
     /** Set once the footer is built; the source list is built first, so a
      *  source pre-selection before then is a safe no-op. */
     let goLive: HTMLButtonElement | null = null;
@@ -130,6 +120,10 @@ function openPicker(
 
     // ---- Source list (X11) or portal note (Wayland) ------------------------
     const body = createElement("div", { class: "modal-body" });
+    if (opts.sourceGone)
+      body.appendChild(
+        createElement("p", { class: "ssp-portal", role: "alert" }, t("picker.sourceGone")),
+      );
 
     if (opts.osPicker === true) {
       const windows = /\bWindows\b/.test(navigator.userAgent);
@@ -146,172 +140,16 @@ function openPicker(
       // The portal's dialog is the source choice, so a source id is fixed.
       selectedSource = "portal";
     } else {
-      const screens = opts.sources.filter((s) => s.kind === "screen");
-      const windows = opts.sources.filter((s) => s.kind !== "screen");
-
-      if (opts.sources.length === 0) {
-        body.appendChild(createElement("p", { class: "ssp-empty" }, t("picker.none")));
-      } else {
-        const tablist = createElement("div", {
-          class: "ssp-tabs",
-          role: "tablist",
-          "aria-label": t("picker.tabsLabel"),
-        });
-        const panel = createElement("div", {
-          class: "ssp-sources",
-          role: "radiogroup",
-          "aria-label": t("picker.sourcesLabel"),
-        });
-
-        const tabs: Array<{
-          id: "screens" | "windows";
-          label: string;
-          items: readonly NativeVoiceScreenSource[];
-        }> = [
-          {
-            id: "screens",
-            label: t("picker.screensTab", { count: screens.length }),
-            items: screens,
-          },
-          {
-            id: "windows",
-            label: t("picker.appsTab", { count: windows.length }),
-            items: windows,
-          },
-        ];
-        let activeTab: "screens" | "windows" = screens.length > 0 ? "screens" : "windows";
-
-        const tabButtons = new Map<"screens" | "windows", HTMLButtonElement>();
-        /** The source last chosen in each tab, restored when the tab is shown. */
-        const tabSelection = new Map<"screens" | "windows", string>();
-
-        function renderPanel(): void {
-          while (panel.firstChild) panel.removeChild(panel.firstChild);
-          const items = tabs.find((tab) => tab.id === activeTab)?.items ?? [];
-          if (items.length === 0) {
-            panel.appendChild(createElement("p", { class: "ssp-empty" }, t("picker.tabEmpty")));
-            return;
-          }
-          for (const source of items) {
-            panel.appendChild(sourceCard(source));
-          }
-        }
-
-        function selectSource(id: string): void {
-          selectedSource = id;
-          tabSelection.set(activeTab, id);
-          syncFpsGates?.();
-          for (const card of panel.querySelectorAll<HTMLButtonElement>(".ssp-source")) {
-            const on = card.dataset["sourceId"] === id;
-            card.setAttribute("aria-checked", String(on));
-            card.tabIndex = on ? 0 : -1;
-          }
-          updateGoLive();
-        }
-
-        function sourceCard(source: NativeVoiceScreenSource): HTMLButtonElement {
-          const card = createElement("button", {
-            class: "ssp-source",
-            type: "button",
-            role: "radio",
-            "aria-checked": "false",
-            tabindex: "-1",
-            "data-source-id": source.id,
-          });
-          const kind = source.kind === "screen" ? t("picker.screen") : t("picker.window");
-          card.setAttribute(
-            "aria-label",
-            t("picker.shareLabel", { name: `${kind}: ${source.title}` }),
-          );
-
-          const thumb = createElement("span", { class: "ssp-thumb" });
-          if (source.thumbnail !== null) {
-            thumb.appendChild(createElement("img", { src: source.thumbnail, alt: "" }));
-          } else {
-            thumb.appendChild(
-              createElement("span", { class: "ssp-nothumb" }, t("picker.noPreview")),
-            );
-          }
-
-          const title = createElement("span", { class: "ssp-title" }, source.title);
-          const sub = createElement("span", { class: "ssp-sub" }, kind);
-          appendChildren(card, thumb, title, sub);
-
-          card.addEventListener("click", () => selectSource(source.id));
-          return card;
-        }
-
-        function setActiveTab(id: "screens" | "windows", focus: boolean): void {
-          activeTab = id;
-          for (const [tabId, btn] of tabButtons) {
-            const on = tabId === id;
-            btn.setAttribute("aria-selected", String(on));
-            btn.tabIndex = on ? 0 : -1;
-          }
-          renderPanel();
-          // Restore this tab's last choice (else its first card), so Go Live
-          // shares what the user sees and the radiogroup keeps a roving tab stop.
-          const cards = [...panel.querySelectorAll<HTMLButtonElement>(".ssp-source")];
-          const remembered = tabSelection.get(id);
-          const shown = cards.find((c) => c.dataset["sourceId"] === remembered) ?? cards[0];
-          if (shown?.dataset["sourceId"] !== undefined) {
-            selectSource(shown.dataset["sourceId"]);
-          } else {
-            selectedSource = null;
-            updateGoLive();
-          }
-          if (focus) tabButtons.get(id)?.focus();
-        }
-
-        for (const tab of tabs) {
-          const btn = createElement("button", {
-            class: "ssp-tab",
-            type: "button",
-            role: "tab",
-            "aria-selected": "false",
-            tabindex: "-1",
-            id: `screen-share-tab-${tab.id}`,
-          });
-          btn.appendChild(document.createTextNode(tab.label));
-          btn.addEventListener("click", () => setActiveTab(tab.id, false));
-          tabButtons.set(tab.id, btn);
-          tablist.appendChild(btn);
-        }
-
-        tablist.addEventListener("keydown", (e: KeyboardEvent) => {
-          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-          e.preventDefault();
-          const next: "screens" | "windows" = activeTab === "screens" ? "windows" : "screens";
-          setActiveTab(next, true);
-        });
-
-        panel.addEventListener("keydown", (e: KeyboardEvent) => {
-          // i18n-exempt: KeyboardEvent.key values, wire identifiers, never displayed
-          const keys = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "Home", "End"];
-          if (!keys.includes(e.key)) return;
-          const cards = [...panel.querySelectorAll<HTMLButtonElement>(".ssp-source")];
-          if (cards.length === 0) return;
-          e.preventDefault();
-          const current = cards.findIndex((c) => c.getAttribute("aria-checked") === "true");
-          let next: number;
-          if (e.key === "Home") next = 0;
-          else if (e.key === "End") next = cards.length - 1;
-          else if (e.key === "ArrowRight" || e.key === "ArrowDown")
-            next = (current + 1) % cards.length;
-          else next = (current - 1 + cards.length) % cards.length;
-          cards[next]!.click();
-          cards[next]!.focus();
-        });
-
-        body.appendChild(tablist);
-        body.appendChild(panel);
-
-        setActiveTab(activeTab, false);
-      }
+      disposeSources = mountSourceGrid(body, opts, (id) => {
+        selectedSource = id;
+        syncFpsGates?.();
+        updateGoLive();
+      });
     }
 
     // ---- Options: audio note + quality -------------------------------------
-    if (opts.sourceOnly !== true) {
+    if (opts.sourceOnly !== true) appendOptions();
+    function appendOptions(): void {
       const options = createElement("div", { class: "ssp-options" });
       if (appAudio)
         options.appendChild(
@@ -322,7 +160,7 @@ function openPicker(
             { label: t("picker.shareAppAudio"), hint: t("picker.shareAppAudioHint") },
           ),
         );
-      if (opts.osPicker !== true)
+      if (opts.osPicker !== true && (!opts.desktopPicker || opts.audioAvailable))
         options.appendChild(
           opts.audioAvailable === true
             ? buildAudioSwitch(
@@ -334,6 +172,7 @@ function openPicker(
                   // X11 knows which app owns a window; the portal does not say.
                   hint: t(opts.portal ? "picker.shareAudioHint" : "picker.shareAudioHintWindow"),
                 },
+                selectedAudio,
               )
             : buildAudioNote(),
         );
@@ -410,7 +249,7 @@ function openPicker(
       };
       // Windows: what 120 fps needs, while it is chosen.
       const fps120Hint =
-        opts.osPicker === true
+        opts.osPicker === true || opts.desktopPicker === true
           ? createElement(
               "div",
               { class: "ssp-hint", id: "ssp-fps120-hint", "data-testid": "ssp-fps120-hint" },
@@ -448,7 +287,9 @@ function openPicker(
       "data-testid": "screen-share-go-live",
     });
     goLive.appendChild(createIcon("monitor", 16));
-    goLive.appendChild(document.createTextNode(t("picker.goLive")));
+    goLive.appendChild(
+      document.createTextNode(t(opts.sourceOnly ? "card.changeSource" : "picker.goLive")),
+    );
     appendChildren(footer, cancel, goLive);
     content.appendChild(footer);
     updateGoLive();
@@ -477,12 +318,15 @@ function openPicker(
       content,
       ariaLabelledBy: "screen-share-picker-title",
       overlayAttrs: { "data-testid": "screen-share-picker" },
-      onClose: () => resolve(picked),
+      onClose: () => {
+        disposeSources?.();
+        resolve(picked);
+      },
     });
     // The shared .modal is a fixed 440px; widen it so the source grid's
     // columns fit instead of scrolling sideways (same approach as the picker
     // this replaced).
-    modal.modal.style.width = "min(720px, 92vw)";
+    modal.modal.style.width = opts.desktopPicker ? "min(920px, 94vw)" : "min(720px, 92vw)";
 
     // Wayland has no source grid: focus the first interactive control.
     const firstInteractive = content.querySelector<HTMLElement>("button, select");
