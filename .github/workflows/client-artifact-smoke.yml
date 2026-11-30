@@ -16,6 +16,7 @@
 #     bundles and smokes install, boot, connect, media and recovery.
 #
 # Standalone runs also package an ad-hoc-signed Apple Silicon DMG and verify it.
+# Fork version tags stage the verified desktop installers in a draft release.
 #
 # No cache is restored anywhere in this file: it runs inside the tag-triggered
 # release, which must not consume a cache an attacker could have poisoned.
@@ -189,3 +190,68 @@ jobs:
           name: OwnCord-macOS-arm64
           path: Client/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
+
+  draft-release:
+    name: Stage a draft desktop release
+    needs: [version, target, macos]
+    if: needs.version.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: desktop-release-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Download installers and stage the release draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          release=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.tag_name == env.GITHUB_REF_NAME) | {id, draft}')
+          if [[ -n "$release" ]] && jq -e '.draft == false' <<<"$release" >/dev/null; then
+            echo "::notice::$GITHUB_REF_NAME is already published"
+            exit 0
+          fi
+
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir installers \
+            --name windows-release-assets --name windows-arm64-release-assets \
+            --name linux-release-assets --name linux-arm64-release-assets \
+            --name OwnCord-macOS-arm64
+          files=(
+            "installers/windows-release-assets/OwnCord_${BUILD_VERSION}_x64-setup.exe"
+            "installers/windows-arm64-release-assets/OwnCord_${BUILD_VERSION}_arm64-setup.exe"
+            "installers/linux-release-assets/OwnCord_${BUILD_VERSION}_amd64.AppImage"
+            "installers/linux-release-assets/OwnCord_${BUILD_VERSION}_amd64.deb"
+            "installers/linux-arm64-release-assets/OwnCord_${BUILD_VERSION}_aarch64.AppImage"
+            "installers/linux-arm64-release-assets/OwnCord_${BUILD_VERSION}_arm64.deb"
+            "installers/OwnCord-macOS-arm64/OwnCord_${BUILD_VERSION}_aarch64.dmg"
+          )
+          for file in "${files[@]}"; do
+            if [[ ! -s "$file" ]]; then
+              echo "::error::Missing installer: $file"
+              exit 1
+            fi
+          done
+
+          if [[ -z "$release" ]]; then
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --draft --title "OwnCord $BUILD_VERSION" \
+              --notes "Desktop installers for Windows and Linux (x64 and ARM64) and macOS (Apple Silicon)."
+            exit 0
+          fi
+
+          release_id=$(jq -er '.id' <<<"$release")
+          uploaded=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" --jq '.[].name')
+          missing=()
+          for file in "${files[@]}"; do
+            if ! grep -Fxq -- "${file##*/}" <<<"$uploaded"; then
+              missing+=("$file")
+            fi
+          done
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            gh release upload "$GITHUB_REF_NAME" "${missing[@]}" --repo "$GITHUB_REPOSITORY"
+          fi

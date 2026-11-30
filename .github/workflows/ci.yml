@@ -421,10 +421,17 @@ jobs:
           dir=.rehearsal-from
           rm -rf "$dir"
           mkdir -p "$dir"
-          tag=$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[0].tagName')
+          if [ "$GITHUB_REPOSITORY" = suntrackspb/OwnCord_fork ]; then
+            # The fork also publishes desktop-only releases.
+            tag=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | select(.draft == false and any(.assets[]; .name == env.ASSET)) | .tag_name' |
+              sed -n '1p')
+          else
+            tag=$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[0].tagName')
+          fi
           if [ -z "$tag" ]; then
             if [ "$GITHUB_REPOSITORY" = suntrackspb/OwnCord_fork ]; then
-              echo "::notice::The fork has no published release to rehearse an upgrade from"
+              echo "::notice::The fork has no published release with $ASSET to rehearse an upgrade from"
               exit 0
             fi
             echo "::error::no published release to rehearse an upgrade from"
