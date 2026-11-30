@@ -12,8 +12,8 @@
 #     on the signed bundles its build jobs uploaded — the files that ship.
 #     Only that path runs update and rollback, because only it has artifacts
 #     signed with the production updater key.
-#   * A manual run builds unsigned Windows and Linux bundles and smokes
-#     install, boot, connect, media and recovery.
+#   * A manual run or a fork version tag builds unsigned Windows and Linux
+#     bundles and smokes install, boot, connect, media and recovery.
 #
 # Standalone runs also package an ad-hoc-signed Apple Silicon DMG and verify it.
 #
@@ -22,6 +22,8 @@
 name: Desktop Artifact Smoke
 
 on:
+  push:
+    tags: ["fork-v*"]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -34,11 +36,35 @@ on:
 permissions: {}
 
 jobs:
+  version:
+    name: Resolve the installer version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Validate the fork version tag
+        id: version
+        shell: bash
+        env:
+          BUILD_TAG: ${{ inputs.release-artifacts != true && github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          version=''
+          if [[ -n "$BUILD_TAG" ]]; then
+            if [[ ! "$BUILD_TAG" =~ ^fork-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo '::error::Use a fork version tag such as fork-v2.11.1'
+              exit 1
+            fi
+            version="${BUILD_TAG#fork-v}"
+            printf 'Building OwnCord %s\n' "$version"
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
   # One call per target, each smoking its own bundle:
   # a matrix leg's jobs need only each other, so one target's failed build
   # skips that target's smoke and no other.
   target:
     name: ${{ matrix.label }} # zizmor: ignore[self-repository] actionlint 1.7.7 rejects the $/ form
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -79,6 +105,7 @@ jobs:
       bundles: ${{ matrix.bundles }}
       artifact: ${{ matrix.artifact }}
       previous: ${{ matrix.previous }}
+      build-version: ${{ needs.version.outputs.version }}
       # Unset on workflow_dispatch; `== true` makes that false.
       release-artifacts: ${{ inputs.release-artifacts == true }}
     permissions:
@@ -86,6 +113,7 @@ jobs:
 
   macos:
     name: Build OwnCord for Apple Silicon
+    needs: version
     if: inputs.release-artifacts != true
     runs-on: macos-latest
     permissions:
@@ -119,9 +147,18 @@ jobs:
           cp "$RUNNER_TEMP/owncord-icons/icon.icns" src-tauri/icons/icon.icns
 
       - name: Build the DMG
-        run: npm run tauri build -- --target aarch64-apple-darwin --bundles dmg
+        env:
+          BUILD_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          config=()
+          if [[ -n "$BUILD_VERSION" ]]; then
+            config=(--config "{\"version\":\"$BUILD_VERSION\"}")
+          fi
+          npm run tauri build -- --target aarch64-apple-darwin --bundles dmg "${config[@]}"
 
       - name: Verify the packaged app
+        env:
+          BUILD_VERSION: ${{ needs.version.outputs.version }}
         run: |
           bundle=src-tauri/target/aarch64-apple-darwin/release/bundle
           dmgs=("$bundle"/dmg/*.dmg)
@@ -135,6 +172,9 @@ jobs:
           plist="$app/Contents/Info.plist"
           executable=$(plutil -extract CFBundleExecutable raw "$plist")
           test "$(lipo -archs "$app/Contents/MacOS/$executable")" = arm64
+          if [[ -n "$BUILD_VERSION" ]]; then
+            test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$BUILD_VERSION"
+          fi
           codesign --verify --deep --strict --verbose=2 "$app"
           entitlements="$RUNNER_TEMP/owncord-entitlements.plist"
           codesign -d --entitlements - --xml "$app" > "$entitlements"
