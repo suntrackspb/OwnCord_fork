@@ -16,7 +16,7 @@ on:
   # concurrency group (which would change how a PR and its merge serialize).
   # workflow_dispatch still covers any other branch on demand.
   push:
-    branches: [main, dev]
+    branches: [dev]
   pull_request:
     branches: [main, dev]
   workflow_dispatch:
