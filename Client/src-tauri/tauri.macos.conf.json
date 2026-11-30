@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "targets": ["dmg"],
+    "createUpdaterArtifacts": false,
+    "icon": ["icons/icon.icns"],
+    "macOS": {
+      "signingIdentity": "-"
+    }
+  }
+}
