@@ -2170,7 +2170,9 @@ jobs:
   android-build:
     name: Android APK
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.android == 'true') }}
+    if: >-
+      ${{ github.repository != 'suntrackspb/OwnCord_fork' && !cancelled()
+      && (needs.changes.result != 'success' || needs.changes.outputs.android == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:

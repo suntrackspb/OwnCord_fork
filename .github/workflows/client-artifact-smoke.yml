@@ -12,11 +12,11 @@
 #     on the signed bundles its build jobs uploaded — the files that ship.
 #     Only that path runs update and rollback, because only it has artifacts
 #     signed with the production updater key.
-#   * The nightly schedule, workflow_dispatch and the fork's build branch build the four bundles
-#     itself, UNSIGNED — no signing secret, no generated key — and smokes
-#     install, boot, connect, media and recovery, so the harness and the
-#     shared staging script do not rot between releases.
+#   * The nightly schedule, workflow_dispatch and pushes to main build unsigned
+#     Windows and Linux bundles and smoke install, boot, connect, media and
+#     recovery, so the harness and staging script do not rot between releases.
 #
+# Standalone runs also package an ad-hoc-signed Apple Silicon DMG and verify it.
 # The schedule only fires from the default branch (main).
 #
 # No job here is a required status context, for the reason
@@ -30,7 +30,7 @@ name: Desktop Artifact Smoke
 
 on:
   push:
-    branches: [feature/macos-build]
+    branches: [main]
   schedule:
     # After upgrade-rehearsal.yml (04:00) so they do not compete for runners.
     - cron: "0 5 * * *"
@@ -96,15 +96,16 @@ jobs:
     permissions:
       contents: read
 
-  android:
-    name: Build Android ARM64 test APK
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/macos-build'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+  macos:
+    name: Build OwnCord for Apple Silicon
+    if: inputs.release-artifacts != true
+    runs-on: macos-latest
     permissions:
       contents: read
+    timeout-minutes: 45
     defaults:
       run:
+        shell: bash
         working-directory: Client
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -116,31 +117,47 @@ jobs:
           node-version-file: Client/.nvmrc
           package-manager-cache: false
 
-      - name: Set up the Android toolchain
+      - name: Install the pinned Rust toolchain
         working-directory: Client/src-tauri
+        run: rustup show
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Generate the macOS app icon
         run: |
-          rustup show
-          rustup target add aarch64-linux-android
-          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
-          echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          sips -z 1024 1024 src-tauri/icons/icon.png --out "$RUNNER_TEMP/owncord-icon.png"
+          npm run tauri icon -- "$RUNNER_TEMP/owncord-icon.png" --output "$RUNNER_TEMP/owncord-icons"
+          cp "$RUNNER_TEMP/owncord-icons/icon.icns" src-tauri/icons/icon.icns
 
-      - run: npm ci
+      - name: Build the DMG
+        run: npm run tauri build -- --target aarch64-apple-darwin --bundles dmg
 
-      - name: Build the debug APK
-        run: npm exec -- tauri android build --debug --apk --target aarch64 --ci
-
-      - name: Verify and stage the APK
+      - name: Verify the packaged app
         run: |
-          shopt -s nullglob
-          apks=(src-tauri/gen/android/app/build/outputs/apk/*/debug/*.apk)
-          test "${#apks[@]}" -eq 1
-          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
-          "$tools/zipalign" -c -P 16 4 "${apks[0]}"
-          "$tools/apksigner" verify "${apks[0]}"
-          cp "${apks[0]}" "$RUNNER_TEMP/OwnCord-Android-arm64-debug.apk"
+          bundle=src-tauri/target/aarch64-apple-darwin/release/bundle
+          dmgs=("$bundle"/dmg/*.dmg)
+          test "${#dmgs[@]}" -eq 1
+          test -f "${dmgs[0]}"
+          hdiutil verify "${dmgs[0]}"
+          mount_dir=$(mktemp -d "$RUNNER_TEMP/owncord-dmg.XXXXXX")
+          hdiutil attach "${dmgs[0]}" -nobrowse -readonly -mountpoint "$mount_dir"
+          trap 'hdiutil detach "$mount_dir"' EXIT
+          app="$mount_dir/OwnCord.app"
+          plist="$app/Contents/Info.plist"
+          executable=$(plutil -extract CFBundleExecutable raw "$plist")
+          test "$(lipo -archs "$app/Contents/MacOS/$executable")" = arm64
+          codesign --verify --deep --strict --verbose=2 "$app"
+          entitlements="$RUNNER_TEMP/owncord-entitlements.plist"
+          codesign -d --entitlements - --xml "$app" > "$entitlements"
+          for key in com.apple.security.device.audio-input com.apple.security.device.camera; do
+            test "$(/usr/libexec/PlistBuddy -c "Print :$key" "$entitlements")" = true
+          done
+          plutil -extract NSMicrophoneUsageDescription raw "$plist"
+          plutil -extract NSCameraUsageDescription raw "$plist"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: OwnCord-Android-arm64-debug
-          path: ${{ runner.temp }}/OwnCord-Android-arm64-debug.apk
+          name: OwnCord-macOS-arm64
+          path: Client/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
